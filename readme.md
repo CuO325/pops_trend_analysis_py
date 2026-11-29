@@ -121,7 +121,7 @@ pops_trend_analysis_py/
 
 ### 🎈 Streamlit アプリケーション (`ST_`)
 
-| ディレクトリ名 | 概要 |
+| ファイル名 | 概要 |
 | :--- | :--- |
 | **[st_base_break_point_v1k.py](./ST_BREAK_POINTs/)** | 高頻度測定の時系列データにおける構造変化点（ブレイクポイント）の検出アプリ |
 | **[st_pops_mon_v1a.py](./ST_SARIMA_prediction/)** | 高頻度測定の時系列データのSARIMAモデルを用いたアラート機能 |
