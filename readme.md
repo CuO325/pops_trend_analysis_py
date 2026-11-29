@@ -32,10 +32,11 @@ pops_trend_analysis_py/
 │   └── PY_pops_moe_analysis_plus/ # 💡 環境省法（v1_1c相当) + KDEベイズ回帰　レファクタリングしました v1.2a
 │ 
 ├── emcee/                       # emcee版(参照実装）
-│   └── PY_emcee_kde_regression/ # KDEベイズ回帰 (emcee版　遅いです)
-│   └── ST_ti_fft_kde_regression/  # FFTを用いたKDE高速化モデル　(ブラウザ上で動作。TIも選択できます。)
-│   └── PY_Hierarchical_emcee/   # 階層ベイズモデル (emcee版)　全体に減少傾向があるとの仮定での地点別の傾向分析
+│   └── PY_emcee_kde_regression/ # KDEベイズ回帰
+│   └── PY_ti_fft_kde_regression # KDEベイズ回帰 + TI
+│   └── PY_Hierarchical_emcee/   # 階層ベイズモデル (emcee版)　地点別の傾向分析
 │
+├── ST_ti_fft_kde_regression/  # FFTを用いたKDE高速化モデル　(ブラウザ上で動作。TIも選択できます。)
 ├── ST_BREAK_POINTs/             # 変化点分析 (Breakpoint)　高頻度測定での季節変動を除外した経年変動を折れ線で解析します。
 ├── ST_SARIMA_prediction/        # 時系列予測 (SARIMA) 高頻度測定の精度管理、警鐘のためのアプリです。
 └── README.md
