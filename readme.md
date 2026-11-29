@@ -28,8 +28,8 @@ Bayes Factor / 階層ベイズ / SARIMA
 pops_trend_analysis_py/
 ├── PY_Hierarchical_numpyro/     # 階層ベイズモデル (NumPyro版)　地点別の傾向分析
 ├── PY_MOE_KDE_AIC/              # MOE / KDE-AIC 比較解析　（環境省の黒本記載の方法です）
-│   └── kde_mle                  # 💡**環境省法　  レファクタリングしました v1_1e**
-│   └── PY_pops_moe_analysis_plus/ # 💡 環境省法（v1_1c相当) + KDEベイズ回帰　レファクタリングしました v1.2a
+│   └── kde_mle                  # 💡**環境省法　  レファクタリング版 v1_1e**
+│   └── PY_pops_moe_analysis_plus/ # 💡 環境省法（v1_1c相当) + KDEベイズ回帰　レファクタリング版 v1.2a
 │ 
 ├── emcee/                       # emcee版(参照実装）
 │   └── PY_emcee_kde_regression/ # KDEベイズ回帰
@@ -55,7 +55,8 @@ pops_trend_analysis_py/
   - **[PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus](./PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus/)** 
 
 #### ブラウザによる操作をしたい方は、ファイル名がST_で始まるアプリをお試しください。
-    環境省法 + ベイズ法による解析には、**[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)**　が推奨です。
+
+  **[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)**　がブラウザ上で動作。KDEベイズ回帰 + TI も選択できます。
 
 ---
 ## Current Status
