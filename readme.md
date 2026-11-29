@@ -30,6 +30,7 @@ pops_trend_analysis_py/
 ├── PY_MOE_KDE_AIC/              # MOE / KDE-AIC 比較解析　（環境省の黒本記載の方法です）
 │   └── kde_mle                  # 💡**環境省法　更新しました v1_1e**
 │   └── PY_pops_moe_analysis_plus/   # 環境省法（v1_1c相当) + KDEベイズ回帰 (NumPyro版　速いです)
+│ 
 ├── emcee/                       # emcee版(参照実装）
 │   └── PY_emcee_kde_regression/ # KDEベイズ回帰 (emcee版　遅いです)
 │   └── PY_Hierarchical_emcee/   # 階層ベイズモデル (emcee版)　全体に減少傾向があるとの仮定での地点別の傾向分析
@@ -48,10 +49,12 @@ pops_trend_analysis_py/
 ## 🚀 初めて利用する方へ
 
 #### 環境省のPOPsモニタリングの解析法をお探しの場合は、
-    **[PY_MOE_KDE_AIC/kde_mle](./PY_MOE_KDE_AIC/kde_mle/)** をお試しください。
+**[PY_MOE_KDE_AIC/](./PY_MOE_KDE_AIC/)**　をお試しください。バッチ処理ができます。
+  -  **[PY_MOE_KDE_AIC/kde_mle](./PY_MOE_KDE_AIC/kde_mle/)**
+  - **[PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus](./PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus/)** 
 
 #### ブラウザによる操作をしたい方は、ファイル名がST_で始まるアプリをお試しください。
-    ベイズ法による解析では、**[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)**　が推奨です。
+    環境省法 + ベイズ法による解析には、**[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)**　が推奨です。
 
 ---
 ## Current Status
