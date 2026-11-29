@@ -113,20 +113,19 @@ pops_trend_analysis_py/
 
 ### 🐍 Pythonスクリプト・モジュール (`PY_`)
 
-| ディレクトリ名 | 概要 | 主な手法・ライブラリ |
+| ファイル名 | 概要 | 主な手法・ライブラリ |
 | :--- | :--- | :--- |
-| **[PY_Hierarchical_numpyro](./PY_Hierarchical_numpyro/)** | 高速な階層ベイズモデリング （💡推奨版）（ST_版はありません）| `NumPyro`, `JAX` |
-| **[PY_MOE_KDE_AIC/kde_mle](./PY_MOE_KDE_AIC/kde_mle/)** | 環境省手法：(v1_1d) KDE、AICモデル選択、最尤推定、ブートストラップ （💡推奨版）(信頼区間付き、AICcの追加、不検出=DL/2)| KDE, AIC, MLE |
-| **[PY_pops_moe_analysis_plus](./PY_pops_moe_analysis_plus/)** | 環境省手法（v1_1c, 最新ではありません）＋ベイズ分析（MCMC）　（💡バッチ処理用、準-推奨版） | ベイズ統計, MCMC |
-| **[PY_ti_fft_kde_regression](./PY_ti_fft_kde_regression/)** | FFT・KDEを用いた時系列回帰分析アプリ、TI実装 （ST版を推奨）| FFT, KDE |
+| **[pops_hierarchical_numpyro.py](./PY_Hierarchical_numpyro/)** | 高速な階層ベイズモデリング （💡推奨版）（ST_版はありません）| `NumPyro`, `JAX` |
+| **[kde_mle_iterative_v1_1e.py](./PY_MOE_KDE_AIC/kde_mle/)** | 環境省手法：(v1_1e) KDE、AICモデル選択、最尤推定、ブートストラップ （💡推奨版）(信頼区間付き、AICcの追加、不検出=DL/2)| KDE, AIC, MLE |
+| **[pops_fft_kde_analysis_v1.2a.py](./PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus/)** | 環境省手法（v1_1c, 最新ではありません）＋ベイズ分析（MCMC）＋　TI　（💡推奨版） | ベイズ統計, MCMC |
 
 ### 🎈 Streamlit アプリケーション (`ST_`)
 
 | ディレクトリ名 | 概要 |
 | :--- | :--- |
-| **[ST_BREAK_POINTs](./ST_BREAK_POINTs/)** | 高頻度測定の時系列データにおける構造変化点（ブレイクポイント）の検出アプリ |
-| **[ST_SARIMA_prediction](./ST_SARIMA_prediction/)** | 高頻度測定の時系列データのSARIMAモデルを用いたアラート機能 |
-| **[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)** | FFT・KDEを用いた時系列回帰分析アプリ、TI実装（💡推奨版） |
+| **[st_base_break_point_v1k.py](./ST_BREAK_POINTs/)** | 高頻度測定の時系列データにおける構造変化点（ブレイクポイント）の検出アプリ |
+| **[st_pops_mon_v1a.py](./ST_SARIMA_prediction/)** | 高頻度測定の時系列データのSARIMAモデルを用いたアラート機能 |
+| **[ST_MOE_Bayesian.py](./ST_ti_fft_kde_regression)** | FFT・KDEを用いた時系列回帰分析アプリ、TI実装（💡推奨版） |
 
 ---
 
