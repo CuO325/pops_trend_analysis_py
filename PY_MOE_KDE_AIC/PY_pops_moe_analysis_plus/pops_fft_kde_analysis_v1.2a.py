@@ -42,8 +42,8 @@ from analysis.fft_kde_common_engine3 import (
 VERSION = "script: pops_fft_kde_analysis_v1.2a.py (refactored from v1.1b), 2026 (H.S.)"
 
 #DEFAULT_FILENAMES = ["大気温暖期", "大気寒冷期", "水質", "底質", "生物"]
-DEFAULT_FILENAMES = ["PCBwater"]
-
+#DEFAULT_FILENAMES = ["PCBwater"]
+DEFAULT_FILENAMES = ["水質"]   #ε-HBCD大気温暖期,HCB大気温暖期
 DATA_DIR = "data"
 PLOT_DIR = "outputs/plots_fft_kde"
 RUN_TI = True          # True で熱力学積分(TI)によるベイズ因子計算を実行
@@ -67,7 +67,7 @@ class BayesConfig:
 
     # MCMC (事後分布推定) 設定
     mcmc_walkers: int = 32                  # 16 → 32 に増やす
-    mcmc_steps: int = 2000
+    mcmc_steps: int = 3000                  #2000 → 3000 に引き上げ
     mcmc_chunk: int = 100
     mcmc_burn_frac: float = 0.5
     mcmc_ci_width_threshold: float = 0.01   # 0.03 → 0.01 に厳しくする
@@ -100,6 +100,8 @@ class BayesConfig:
 # パイプライン全体設定
 RUN_TI = True               # True で熱力学積分(TI)によるベイズ因子計算を実行
 MIN_SAMPLES = 24            # これ未満のデータ数の物質はスキップ
+MAX_ND_RATIO = 1.0          # 不検出(ND)割合がこれ以上ならスキップ（1.0 = 全件がDL以下）
+MIN_LOG_CONC_STD = 1e-6     # log_conc の標準偏差がこれ未満ならスキップ（全件同一値など）
 PROB_THRESHOLD = 0.95       # 傾向あり判定の確率しきい値
 
 # デフォルトのベイズ設定インスタンス（ここで LOO や TI 精度を一括変更可能）
@@ -209,23 +211,21 @@ def kde_log_likelihood_plain(a, b, x_centered, y):
 
 def _fit_linear_mle(x, y, max_iter, tolerance, center="median"):
     """1次式モデルの MLE（固定 KDE の反復法）。
-    現在の残差から KDE を再構築 → その KDE を固定して (a, b) を最適化 →
-    残差の中央値（または平均）を b に繰り込む、を収束まで繰り返す。
-
-    KDE 残差モデルでは残差分布の位置が自由なため、b は尤度上ほぼ不定になる。
-    毎反復で残差の位置（center）を 0 に揃えることで b を一意に固定する。
-    戻り値: (a, b, 最大対数尤度)
+    戻り値: (a, b, 最大対数尤度, 収束メッセージ)
     """
     center_fn = {"median": np.median, "mean": np.mean}[center]
     a, b = np.polyfit(x, y, 1)  # 初期モデル（最小二乗）
     b += center_fn(y - (a * x + b))
     result = None
+    conv_msg = ""  # ◀ 追加: 収束メッセージを保持
+
     for i in range(max_iter):
         # a. 現在のパラメータでの残差から KDE を再構築（バンド幅は自動選択）
         try:
             kde_new = gaussian_kde(y - (a * x + b))
         except np.linalg.LinAlgError:
-            print(f"警告: 反復 {i} でKDE構築エラー。スキップします。")
+            conv_msg = f"警告: 反復 {i} でKDE構築エラー（スキップ）"
+            print(conv_msg)
             break
 
         # b. 固定した KDE のもとで (a, b) を最適化
@@ -238,17 +238,19 @@ def _fit_linear_mle(x, y, max_iter, tolerance, center="median"):
 
         # d. 収束判定
         if np.linalg.norm([a_new - a, b_new - b]) < tolerance:
+            conv_msg = f"反復 {i + 1} で収束（最大反復: {max_iter}, 許容誤差: {tolerance:g}）"
             print(f"反復 {i + 1} で収束しました。")
             a, b = a_new, b_new
             break
         a, b = a_new, b_new
     else:
+        conv_msg = f"警告: 最大反復回数 {max_iter} に達しましたが未収束（許容誤差: {tolerance:g}）"
         print(f"警告: 最大反復回数 {max_iter} に達しましたが収束しませんでした。")
 
     if result is None:
         raise RuntimeError("KDE構築に失敗したため最尤推定できませんでした。")
-    # 最終パラメータの対数尤度は、M0 と同じ「自己構築KDE」で評価（位置不変で AIC 比較が整合）
-    return a, b, -kde_neg_loglik(y - (a * x + b))
+    return a, b, -kde_neg_loglik(y - (a * x + b)), conv_msg  # ◀ conv_msg を追加
+
 
 
 def run_ols(x_centered, y):
@@ -284,8 +286,9 @@ def run_mle_and_aic(df, max_iter=20, tolerance=1e-6):
     x_base, x_centered, y = extract_xy(df)
 
     # M1: 1次式
-    a1, b1, loglik1 = _fit_linear_mle(x_centered, y, max_iter, tolerance)
-
+    #a1, b1, loglik1 = _fit_linear_mle(x_centered, y, max_iter, tolerance)
+    # M1: 1次式
+    a1, b1, loglik1, mle_conv_msg = _fit_linear_mle(x_centered, y, max_iter, tolerance)
     # M0: 定数
     try:
         result_0 = minimize(neg_log_likelihood_const, [np.mean(y)],
@@ -316,6 +319,7 @@ def run_mle_and_aic(df, max_iter=20, tolerance=1e-6):
         "loglik0": loglik0, "loglik1": loglik1,
         "p1": p1, "x_base": x_base, "n_data": len(y),
         "trend_mle": trend_mle,
+        "mle_conv_msg": mle_conv_msg,  # ◀ 追加
         **ols,
     }
 
@@ -385,11 +389,10 @@ def compute_Rhat(chains):
     except Exception:
         return np.full(chains.shape[-1], np.nan)
 
-
 def _initial_positions(a_mle, b_mle, n_walkers, seed=None):
     rng = np.random.default_rng(int(time.time() % 2 ** 31) if seed is None else seed)
-    return np.array([a_mle, b_mle]) + rng.normal(scale=[0.02, 0.1], size=(n_walkers, 2))
-
+    # 初期散らばりを [0.02, 0.1] → [0.002, 0.01] に縮小し、外れウォーカーのスタックを防止
+    return np.array([a_mle, b_mle]) + rng.normal(scale=[0.002, 0.01], size=(n_walkers, 2))
 
 def _estimate_mle_start(x_centered, y):
     """MCMC 初期値用の MLE（失敗したら a=0, b=mean(y)）"""
@@ -436,6 +439,34 @@ def run_bayes_kde_auto_stop_fast(
     for i in range(n_chunks):
         pos, _, _ = sampler.run_mcmc(pos, chunk, progress=False)
 
+        discard_n = int(cfg.mcmc_burn_frac * sampler.iteration)
+        chain_3d = np.transpose(sampler.get_chain(discard=discard_n), axes=(1, 0, 2))
+        a_partial = chain_3d[:, :, 0].reshape(-1)
+        ci = np.percentile(a_partial, [2.5, 97.5])
+        cur_rhat = compute_Rhat(chain_3d)
+
+        if verbose:
+            print(f"[FastMCMC {min((i + 1) * chunk, n_steps)} / {n_steps}] "
+                  f"a_mean={np.mean(a_partial):.4f} CI={ci} P(a<0)={np.mean(a_partial < 0):.3f} "
+                  f"Rhat={np.round(cur_rhat, 3)}")
+
+        ci_is_stable = (ci[1] - ci[0]) < cfg.mcmc_ci_width_threshold
+        direction_stable = (ci[1] < 0) or (ci[0] > 0)
+        rhat_is_converged = np.all(np.isfinite(cur_rhat)) and np.all(cur_rhat < 1.03)
+
+        if ci_is_stable and direction_stable and rhat_is_converged:
+            stable_count += 1
+            if verbose:
+                print(f"  → 収束候補 ({stable_count} / {cfg.mcmc_stable_rounds})")
+        else:
+            stable_count = 0
+
+        if stable_count >= cfg.mcmc_stable_rounds:
+            if verbose:
+                print("######## 自動早期収束判定 により MCMC 終了 ########")
+            break
+
+        """
         a_partial = sampler.get_chain(discard=int(cfg.mcmc_burn_frac * sampler.iteration), flat=True)[:, 0]
         ci = np.percentile(a_partial, [2.5, 97.5])
         if verbose:
@@ -455,7 +486,7 @@ def run_bayes_kde_auto_stop_fast(
             if verbose:
                 print("######## 自動早期収束判定 により MCMC 終了 ########")
             break
-
+        """
     total_steps = sampler.iteration
     samples = sampler.get_chain(discard=int(cfg.mcmc_burn_frac * total_steps), flat=True)
     if samples.size == 0:
@@ -958,7 +989,9 @@ def load_dataset(filename):
         df[col] = df[col].apply(clean_value_user)
 
     is_nd = df["concentration"] <= df["detection_limit"]
-    df["concentration_sub"] = df["concentration"].where(~is_nd, df["detection_limit"] / np.sqrt(2))
+    df["is_nd"] = is_nd  # ◀ 追加: NDフラグを列として保持
+    #df["concentration_sub"] = df["concentration"].where(~is_nd, df["detection_limit"] / np.sqrt(2))
+    df["concentration_sub"] = df["concentration"].where(~is_nd, df["detection_limit"] / 2)  # np.sqrt(2))　→　2に変更
     df["log_conc"] = np.log10(df["concentration_sub"])
     df = (df.replace([np.inf, -np.inf], np.nan)
             .dropna(subset=["log_conc", "detection_limit", "concentration"]))
@@ -1028,7 +1061,9 @@ def build_analysis_report(substance, filename, df, split_year, mle, bayes, boot,
                 "slope": mle["a1"], "intercept": mle["b1"],
                 "aic0": mle["aic0"], "aic1": mle["aic1"],
                 "loglik0": mle["loglik0"], "loglik1": mle["loglik1"],
-                "p1": mle["p1"], "trend": mle["trend_mle"],
+                "p1": mle["p1"],
+                "mle_conv_msg": mle.get("mle_conv_msg", "N/A"),  # ◀ 追加
+                "trend": mle["trend_mle"],
             },
             "OLS": {
                 "slope": mle["ols_slope"], "intercept": mle["ols_intercept"],
@@ -1106,7 +1141,9 @@ def _html_substance_section(r, image_path, run_ti):
 
     # MLE
     h += ["<h3>最尤推定（KDE-MLE / AIC）環境省法</h3>",
-          _row("傾き a", fmt(mle["slope"], ".6")), _row("切片 b", fmt(mle["intercept"], ".6")),
+          _row("傾き a", fmt(mle["slope"], ".6")), 
+          _row("切片 b", fmt(mle["intercept"], ".6")),
+          _row("収束状況", mle.get("mle_conv_msg", "N/A")),  # ◀ 追加
           "<br><b>---AICによるモデル比較---</b><br>",
           _row("AIC0", fmt(mle["aic0"], ".6")), _row("AIC1", fmt(mle["aic1"], ".6")),
           _row("モデル選択確率 p1", fmt(mle["p1"], ".6")), _row("傾向判定", mle["trend"]),
@@ -1234,7 +1271,61 @@ def _html_summary_table(reports, run_ti):
     </table>
     """
 
-def write_html_report(reports, filename, run_ti, cfg:BayesConfig = DEFAULT_BAYES_CFG):
+def write_html_report(
+    reports,
+    filename,
+    run_ti,
+    cfg: BayesConfig = DEFAULT_BAYES_CFG,
+    skipped_records: Optional[list] = None,
+):
+    html_path = f"{filename}_regression_report_{time.strftime('%Y%m%d_%H%M%S')}.html"
+
+    bayes_cond_html = f"""
+    <div style="background-color:#f8f9fa; padding:10px; border:1px solid #ddd; margin-bottom:15px;">
+        <b>【Bayes・TI 計算条件】</b><br>
+        LOOモード (mode_loo): {cfg.mode_loo} / 
+        バンド幅倍率 (bw_factor): {cfg.bw_factor} / 
+        FFTグリッド数: {cfg.grid_size_lookup}<br>
+        MCMC: walkers={cfg.mcmc_walkers}, steps={cfg.mcmc_steps}, burn_frac={cfg.mcmc_burn_frac}, 
+        CI幅閾値={cfg.mcmc_ci_width_threshold}, seed={cfg.mcmc_seed}<br>
+        熱力学積分 (RUN_TI={run_ti}): walkers={cfg.ti_walkers}, steps={cfg.ti_steps}, 
+        burn_frac={cfg.ti_burn_frac}, schedule="{cfg.beta_schedule}" ({len(cfg.get_betas())}点)
+    </div>
+    """
+
+    # ▼ 追加: スキップされた物質のHTMLブロック
+    skipped_html = ""
+    if skipped_records:
+        skip_items = "".join(
+            f"<li><b>{rec['substance']}</b>（観測数: {rec['n_obs']}）: {rec['reason']}</li>"
+            for rec in skipped_records
+        )
+        skipped_html = f"""
+        <div style="background-color:#fff8e6; padding:10px 14px; border:1px solid #f0d58c; margin-bottom:20px;">
+            <b>【解析対象から除外された物質（{len(skipped_records)}件）】</b>
+            <ul style="margin:6px 0 0 18px;">{skip_items}</ul>
+        </div>
+        """
+
+    parts = [
+        f"<html><head><meta charset='utf-8'><title>{filename} 回帰分析レポート</title></head><body>",
+        f"<h1>{filename} 分析レポート</h1>",
+        f"{VERSION}<br><br>",
+        bayes_cond_html,
+        _html_summary_table(reports, run_ti),
+        skipped_html,  # ◀ サマリー表の直下に配置
+    ]
+
+    for r in reports:
+        image_path = os.path.join(PLOT_DIR, f"{safe_name(r['substance'], filename)}_regression.png")
+        parts.append(_html_substance_section(r, image_path, run_ti))
+    parts.append("</body></html>")
+
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(parts))
+    print(f"\n→ HTMLレポートを作成しました: {os.path.join(os.getcwd(), html_path)}")
+
+def write_html_report_old(reports, filename, run_ti, cfg:BayesConfig = DEFAULT_BAYES_CFG):
     html_path = f"{filename}_regression_report_{time.strftime('%Y%m%d_%H%M%S')}.html"
 
 # ▼ 追記：Bayes計算条件のHTMLブロック作成
@@ -1272,9 +1363,9 @@ def write_html_report(reports, filename, run_ti, cfg:BayesConfig = DEFAULT_BAYES
 # =====================================================================
 # 7. 実行部
 # =====================================================================
-#def analyze_substance(df_all, substance, filename, run_ti):
+"""
 def analyze_substance(df_all, substance, filename, run_ti=RUN_TI, cfg: BayesConfig = DEFAULT_BAYES_CFG):
-    """1物質の全解析を行い、レポート dict を返す（スキップ時は None）"""
+    #1物質の全解析を行い、レポート dict を返す（スキップ時は None）
     print(f"\n==================== {substance} ====================")
     df = df_all[df_all["substance"] == substance].copy()
     df["year"] = pd.to_numeric(df["year"], errors="coerce").astype("Int64")
@@ -1282,7 +1373,52 @@ def analyze_substance(df_all, substance, filename, run_ti=RUN_TI, cfg: BayesConf
     if len(df) < MIN_SAMPLES:
         print(f"データ不足のためスキップ（地点数 < {MIN_SAMPLES}）")
         return None
+"""
+def analyze_substance(
+    df_all,
+    substance,
+    filename,
+    run_ti=RUN_TI,
+    cfg: BayesConfig = DEFAULT_BAYES_CFG,
+    skipped_records: Optional[list] = None,
+):
+    """1物質の全解析を行い、レポート dict を返す（スキップ時は None）"""
+    print(f"\n==================== {substance} ====================")
+    df = df_all[df_all["substance"] == substance].copy()
+    df["year"] = pd.to_numeric(df["year"], errors="coerce").astype("Int64")
+    df = df.dropna(subset=["year"])
+    n_samples = int(len(df))
 
+    # ① サンプル数チェック
+    if n_samples < MIN_SAMPLES:
+        reason = f"データ不足のためスキップ（地点数 {n_samples} < {MIN_SAMPLES}）"
+        print(f"[SKIP] {substance}: {reason}")
+        if skipped_records is not None:
+            skipped_records.append({"substance": substance, "n_obs": n_samples, "reason": reason})
+        return None
+
+    # ② 不検出(DL以下)割合チェック
+    if "is_nd" in df.columns:
+        nd_ratio = float(df["is_nd"].mean())
+    else:
+        nd_ratio = float((df["concentration"] <= df["detection_limit"]).mean())
+
+    if nd_ratio >= MAX_ND_RATIO:
+        reason = f"検出限界(DL)以下の割合が {nd_ratio:.1%} (>= {MAX_ND_RATIO:.0%}) のため除外"
+        print(f"[SKIP] {substance}: {reason}")
+        if skipped_records is not None:
+            skipped_records.append({"substance": substance, "n_obs": n_samples, "reason": reason})
+        return None
+
+    # ③ 分散ゼロ（全件同一値）チェック
+    if float(np.nanstd(df["log_conc"])) < MIN_LOG_CONC_STD:
+        reason = "log_conc の標準偏差がほぼ0（全件同一値）のため除外"
+        print(f"[SKIP] {substance}: {reason}")
+        if skipped_records is not None:
+            skipped_records.append({"substance": substance, "n_obs": n_samples, "reason": reason})
+        return None
+
+    # 以下、既存の「# ① MLE + AIC」以降をそのまま継続
     # ① MLE + AIC
     print("--- 1. 対数線形回帰モデル (MLE) ---")
     try:
@@ -1322,8 +1458,38 @@ def analyze_substance(df_all, substance, filename, run_ti=RUN_TI, cfg: BayesConf
     #return build_analysis_report(substance, filename, df, boot["split_year"], mle, bayes, boot, binom, thr)
 
 
-#def process_file(filename, run_ti):
 def process_file(filename, run_ti=RUN_TI, cfg: BayesConfig = DEFAULT_BAYES_CFG):
+    print(f"\n\n==================== ファイル処理開始: {filename} ====================")
+    df_all = load_dataset(filename)
+    if df_all is None:
+        return
+
+    substances = df_all["substance"].unique()
+    print(f"対象物質: {substances}")
+    os.makedirs(PLOT_DIR, exist_ok=True)
+    print(f"プロット画像は '{PLOT_DIR}' ディレクトリに保存されます。")
+
+    reports = []
+    skipped_records = []  # ◀ 追加
+    for substance in substances:
+        report = analyze_substance(
+            df_all, substance, filename, run_ti, cfg=cfg, skipped_records=skipped_records
+        )
+        if report is not None:
+            reports.append(report)
+
+    # ▼ 追加: ファイル単位の除外サマリーをコンソールに出力
+    if skipped_records:
+        print(f"\n--- 除外物質サマリー ({filename}: {len(skipped_records)}件) ---")
+        for rec in skipped_records:
+            print(f"  - {rec['substance']} (n={rec['n_obs']}): {rec['reason']}")
+
+    with open(f"{filename}_analysis_results.json", "w", encoding="utf-8") as f:
+        json.dump(reports, f, ensure_ascii=False, indent=2, cls=NpEncoder)
+    write_html_report(reports, filename, run_ti, cfg=cfg, skipped_records=skipped_records)
+
+#def process_file(filename, run_ti):
+def process_file_old(filename, run_ti=RUN_TI, cfg: BayesConfig = DEFAULT_BAYES_CFG):
     print(f"\n\n==================== ファイル処理開始: {filename} ====================")
     df_all = load_dataset(filename)
     if df_all is None:
@@ -1355,7 +1521,7 @@ def main(filenames=None, run_ti=RUN_TI, cfg: BayesConfig = DEFAULT_BAYES_CFG):
     for filename in (filenames or DEFAULT_FILENAMES):
         process_file(filename, run_ti, cfg=cfg) # ◀ cfg=cfg を追加
 
-def run_analysis(
+def run_analysis_old(
     df_sub,
     chem_label,
     media_label,
