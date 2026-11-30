@@ -33,7 +33,7 @@ pops_trend_analysis_py/
 │ 
 ├── emcee/                       # emcee版(参照実装）
 │   └── PY_emcee_kde_regression/ # KDEベイズ回帰
-│   └── PY_ti_fft_kde_regression # KDEベイズ回帰 + TI
+│   └── PY_ti_fft_kde_regression # FFT-KDEベイズ回帰 + TI
 │   └── PY_Hierarchical_emcee/   # 階層ベイズモデル (emcee版)　地点別の傾向分析
 │
 ├── ST_ti_fft_kde_regression/  # FFTを用いたKDE高速化モデル　(ブラウザ上で動作。TIも選択できます。)
