@@ -42,10 +42,10 @@ from analysis.fft_kde_common_engine3 import (
 VERSION = "script: pops_fft_kde_analysis_v1.2a.py (refactored from v1.1b), 2026 (H.S.)"
 
 #DEFAULT_FILENAMES = ["大気温暖期", "大気寒冷期", "水質", "底質", "生物"]
-#DEFAULT_FILENAMES = ["PCBwater"]
-DEFAULT_FILENAMES = ["水質"]   #ε-HBCD大気温暖期,HCB大気温暖期
+DEFAULT_FILENAMES = ["PCBwater"]
+#DEFAULT_FILENAMES = ["水質"]   #ε-HBCD大気温暖期,HCB大気温暖期
 DATA_DIR = "data"
-PLOT_DIR = "outputs/plots_fft_kde"
+PLOT_DIR = "plots_fft_kde"  # outputs/plots_fft_kde
 RUN_TI = True          # True で熱力学積分(TI)によるベイズ因子計算を実行
 MIN_SAMPLES = 24        # これ未満のデータ数の物質はスキップ
 PROB_THRESHOLD = 0.95   # 傾向あり判定の確率しきい値
@@ -1278,7 +1278,7 @@ def write_html_report(
     cfg: BayesConfig = DEFAULT_BAYES_CFG,
     skipped_records: Optional[list] = None,
 ):
-    html_path = f"{filename}_regression_report_{time.strftime('%Y%m%d_%H%M%S')}.html"
+    html_path = f"outputs/{filename}_regression_report_{time.strftime('%Y%m%d_%H%M%S')}.html"
 
     bayes_cond_html = f"""
     <div style="background-color:#f8f9fa; padding:10px; border:1px solid #ddd; margin-bottom:15px;">
@@ -1484,36 +1484,9 @@ def process_file(filename, run_ti=RUN_TI, cfg: BayesConfig = DEFAULT_BAYES_CFG):
         for rec in skipped_records:
             print(f"  - {rec['substance']} (n={rec['n_obs']}): {rec['reason']}")
 
-    with open(f"{filename}_analysis_results.json", "w", encoding="utf-8") as f:
+    with open(f"outputs/{filename}_analysis_results_{time.strftime('%Y%m%d_%H%M%S')}.json", "w", encoding="utf-8") as f:
         json.dump(reports, f, ensure_ascii=False, indent=2, cls=NpEncoder)
     write_html_report(reports, filename, run_ti, cfg=cfg, skipped_records=skipped_records)
-
-#def process_file(filename, run_ti):
-def process_file_old(filename, run_ti=RUN_TI, cfg: BayesConfig = DEFAULT_BAYES_CFG):
-    print(f"\n\n==================== ファイル処理開始: {filename} ====================")
-    df_all = load_dataset(filename)
-    if df_all is None:
-        return
-
-    substances = df_all["substance"].unique()
-    print(f"対象物質: {substances}")
-    os.makedirs(PLOT_DIR, exist_ok=True)
-    print(f"プロット画像は '{PLOT_DIR}' ディレクトリに保存されます。")
-
-    reports = []
-    for substance in substances:
-        #report = analyze_substance(df_all, substance, filename, run_ti)
-        report = analyze_substance(df_all, substance, filename, run_ti, cfg=cfg)
-        if report is not None:
-            reports.append(report)
-
-
-
-    with open(f"{filename}_analysis_results.json", "w", encoding="utf-8") as f:
-        json.dump(reports, f, ensure_ascii=False, indent=2, cls=NpEncoder)
-    write_html_report(reports, filename, run_ti, cfg=cfg)
-
-
 
 
 # main の定義行と実行部
