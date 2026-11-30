@@ -31,7 +31,7 @@ from scipy.stats import gaussian_kde
 from sklearn.metrics import r2_score
 from statsmodels.tools.sm_exceptions import PerfectSeparationWarning
 
-from analysis.fft_kde_common_engine3 import (
+from module.fft_kde_common_engine3 import (
     fast_kde_log_likelihood_from_residuals,
     prepare_fft_kde_lookup,
 )
