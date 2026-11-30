@@ -1,5 +1,5 @@
 
-# Hierarchical Student-t Regression with emcee
+# Hierarchical Student-t Regression with emcee　【参照実装】
 
 MCMC（マルコフ連鎖モンテカルロ法）サンプラーである `emcee` を使用し、観測地点（サイト）ごとに異なる傾き（スロープ）と切片を持つ**階層ベイズ型 Student-t 回帰分析**を行うための Python スクリプトです。
 
