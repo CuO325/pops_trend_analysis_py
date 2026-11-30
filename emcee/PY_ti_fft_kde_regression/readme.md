@@ -1,4 +1,4 @@
-# POPs Bayesian Fast FFT-KDE Trend Analysis
+# POPs Bayesian Fast FFT-KDE Trend Analysis【参照実装】
 
 環境モニタリングデータの長期トレンド解析のために開発された、FFT-KDE（Fast Fourier Transform Kernel Density Estimation）を用いたベイズ推定フレームワークです。
 
