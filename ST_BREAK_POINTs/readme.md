@@ -7,11 +7,10 @@
 
 本システムは、PCB、HCH、および関連物質などのPOPsに関する環境モニタリング、長期的な傾向評価、および規制評価を目的として設計されています。
 
+[経年変動と季節変動に分離] Dichlorobiphenylの例
 ![plot](examples/PCB-Di_fig_stl.png)
 
-![plot](examples/PCB-Di_fig1.png)
-
-[出力例 Hexachlorobutadiene](examples/HCBD(Hexachlorobutadiene)_bayesian_report_20261201_134610.pdf)
+[解析結果の出力例 Hexachlorobutadiene (pdf)](examples/HCBD(Hexachlorobutadiene)_bayesian_report_20261201_134610.pdf)
 
 ---
 
