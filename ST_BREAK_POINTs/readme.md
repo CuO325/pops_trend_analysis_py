@@ -11,6 +11,8 @@
 
 ![plot](examples/PCB-Di_fig1.png)
 
+[出力例 Hexachlorobutadiene](examples/HCBD(Hexachlorobutadiene)_bayesian_report_20261201_134610.pdf)
+
 ---
 
 ## ✨ 主な機能
