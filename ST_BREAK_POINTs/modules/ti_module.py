@@ -70,7 +70,8 @@ def run_ti_numpyro_breakpoint_ok(x, y, model="1break", n_beta=20, num_warmup=500
         loglik = compute_loglik(samples, x, y, model=model)
         E_logL.append(loglik.mean())
 
-    logZ = np.trapz(E_logL, beta_grid)
+    #logZ = np.trapz(E_logL, beta_grid)
+    logZ = np.trapezoid(E_logL, beta_grid)
     return logZ, beta_grid, np.array(E_logL)
 
 import numpy as np
@@ -118,6 +119,7 @@ def run_ti_numpyro_breakpoint(x, y, model="1break", n_beta=20, num_warmup=500, n
         E_logL.append(loglik.mean())
 
     # 2. 台形公式(np.trapz)は不等間隔の beta_grid にも自動で対応します
-    logZ = np.trapz(E_logL, beta_grid)
+    #logZ = np.trapz(E_logL, beta_grid)
+    logZ = np.trapezoid(E_logL, beta_grid)
     
     return logZ, beta_grid, np.array(E_logL)

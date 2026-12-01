@@ -382,8 +382,8 @@ with tab4:
         # --- 右側: 2-break Model の τ₁, τ₂ 分布 ---
         tau2_1_samples = s2["tau1"] * x_std + x_mean
         tau2_2_samples = s2["tau2"] * x_std + x_mean
-        ax_h2.hist(tau2_1_samples, bins=30, color="red", alpha=0.5, density=True, edgecolor="darkred", label="τ₁ (1st Break)")
-        ax_h2.hist(tau2_2_samples, bins=30, color="orange", alpha=0.5, density=True, edgecolor="darkorange", label="τ₂ (2nd Break)")
+        ax_h2.hist(tau2_1_samples, bins=30, color="red", alpha=0.5, density=True, edgecolor="darkred", label="τ1 (1st Break)")
+        ax_h2.hist(tau2_2_samples, bins=30, color="orange", alpha=0.5, density=True, edgecolor="darkorange", label="τ2 (2nd Break)")
         ax_h2.axvline(tau2_1_samples.mean(), color="darkred", linestyle="-", lw=1.5)
         ax_h2.axvline(tau2_2_samples.mean(), color="darkorange", linestyle="-", lw=1.5)
         ax_h2.set_title("2-break: τ1 & τ2 Distributions", fontsize=10, fontweight="bold")
@@ -404,8 +404,8 @@ with tab4:
         ci2_2 = np.percentile(tau2_2_samples, [2.5, 97.5])
 
         st.write(f"1-break Model τ 95% CI: {idx_to_date(ci1[0])} 〜 {idx_to_date(ci1[1])}")
-        st.write(f"2-break Model τ₁ 95% CI: {idx_to_date(ci2_1[0])} 〜 {idx_to_date(ci2_1[1])}")
-        st.write(f"2-break Model τ₂ 95% CI: {idx_to_date(ci2_2[0])} 〜 {idx_to_date(ci2_2[1])}")
+        st.write(f"2-break Model τ1 95% CI: {idx_to_date(ci2_1[0])} 〜 {idx_to_date(ci2_1[1])}")
+        st.write(f"2-break Model τ2 95% CI: {idx_to_date(ci2_2[0])} 〜 {idx_to_date(ci2_2[1])}")
 
         # ==================================================
         # ② 中段：モデル比較＆国際規制線イベントの合体プロット
@@ -1097,7 +1097,8 @@ with tab4:
 
         styled = (
             df_report.style
-            .applymap(highlight_nonzero_pt)
+            #.applymap(highlight_nonzero_pt)
+            .map(highlight_nonzero_pt)
             .set_table_styles([
                 {"selector": "table", "props": [
                     ("border-collapse", "collapse"),
