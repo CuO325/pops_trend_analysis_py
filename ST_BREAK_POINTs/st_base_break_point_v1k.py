@@ -949,7 +949,7 @@ with tab4:
                 f"\n\n**【熱力学的積分（TI）による結果】**\n"  #
                 f" **MCMC条件**: {conditions}\n\n 収束状況: tv_ratio1={tv_ratio_1:.2f},  tv_ratio2={tv_ratio_2:.2f}, logZ1={ti_result['logZ1']:.2f}, logZ2={ti_result['logZ2']:.2f}\n\n" #
                 f"別タブで実行されたTI（厳密な周辺尤度計算）では、対数ベイズファクター $\\log BF = {ti_result['logBF']:.2f}$ となり、 **「{ti_favors} モデル」** が支持されています。\n\n"  
-                f"* 補足: Jeffreys' Scaleをを形式的にスコア(0-4)として、堅牢性ペナルティに加算した総合ペナルティは 1-break ({total_score_1:.2f})、2-break({total_score_2:.2f}) となります。特に、Posterior Mean Parameter Fit — μ(E[θ])のグラフや他の堅牢性ペナルティの性質に留意して最終判断すること。"
+                f"* 補足: Jeffreys' Scaleを形式的にスコア(0-4)として、堅牢性ペナルティに加算した総合ペナルティは 1-break ({total_score_1:.2f})、2-break({total_score_2:.2f}) となります。特に、Posterior Mean Parameter Fit — μ(E[θ])のグラフや他の堅牢性ペナルティの性質に留意して最終判断すること。"
             )
         elif  ti_result is not None:
             tv_status_1 = "Failed"
