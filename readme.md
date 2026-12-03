@@ -44,8 +44,6 @@ pops_trend_analysis_py/
 ```
 ---
 
-<img width="750" height="600" alt="13HCBD_ヘキサクロロブタ-1_3-ジエン_regression_20260806_195424" src="https://github.com/user-attachments/assets/5c13bf30-6dcc-4b47-8158-f778aae32113" />
-
 ---
 ## 🚀 初めて利用する方へ
 
@@ -64,7 +62,12 @@ pops_trend_analysis_py/
 ### 推奨版（Current implementation）
 👉 **[PY_MOE_KDE_AIC/kde_mle](./PY_MOE_KDE_AIC/kde_mle/)** AICによるモデル比較(環境省法に準拠)
 
+
+
 👉 **[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)** AICでなくBayes Factorによるモデル比較
+
+<img width="750" height="600" alt="13HCBD_ヘキサクロロブタ-1_3-ジエン_regression_20260806_195424" src="https://github.com/user-attachments/assets/5c13bf30-6dcc-4b47-8158-f778aae32113" />
+
 - 全体の傾向解析
 - FFT-KDE高速尤度
 - Thermodynamic Integration (TI)
@@ -74,6 +77,7 @@ pops_trend_analysis_py/
 - 
   バッチ処理には、
     > [PY_pops_moe_analysis_plus](./PY_pops_moe_analysis_plus/)　が、ST_ti_fft_kde_regressionと解析機能がほぼ同等です。
+---
 
 👉 **[PY_Hierarchical_numpyro](./PY_Hierarchical_numpyro/)**
 - 地域別の傾向解析
@@ -81,7 +85,7 @@ pops_trend_analysis_py/
   
 <img width="750" height="600" alt="水質_α-HCH_44" src="https://github.com/user-attachments/assets/55f39c51-276d-4df0-95c1-c6b0f58367a9" />
 
-
+---
 ### 季節変動を考慮した時系列モニタリングの解析
 👉 `ST_BREAK_POINTs`
 - 季節変動を示す高頻度モニタリングの解析
@@ -89,7 +93,8 @@ pops_trend_analysis_py/
   
 <img width="850" height="600" alt="PCB-Di_mean_fit_20260604_171348" src="https://github.com/user-attachments/assets/0d102940-2505-4c21-b6b9-0e852035b961" />
 
-`ST_SARIMA_prediction`
+---
+👉 `ST_SARIMA_prediction`
 - 次年度の予測とアラート
 
 <img width="750" height="600" alt="hedo_pcb" src="https://github.com/user-attachments/assets/1d5285b4-d4b4-4cd0-ac57-15ca854df121" />
