@@ -62,6 +62,7 @@ pops_trend_analysis_py/
 ### 推奨版（Current implementation）
 👉 **[PY_MOE_KDE_AIC/kde_mle](./PY_MOE_KDE_AIC/kde_mle/)** AICによるモデル比較(環境省法に準拠)
 
+##### [出力例 csv](./PY_MOE_KDE_AIC/kde_mle/水質_2025_moe_output.csv)
 
 
 👉 **[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)** AICでなくBayes Factorによるモデル比較
