@@ -110,9 +110,11 @@ pops_trend_analysis_py/
 
 ---
 
-## 📁 ディレクトリ構成
+## 📁 各ディレクトリ内での実行スクリプト
 
 ### 🐍 Pythonスクリプト・モジュール (`PY_`)
+
+実行：　py ファイル名
 
 | ファイル名 | 概要 | 主な手法・ライブラリ |
 | :--- | :--- | :--- |
@@ -121,6 +123,9 @@ pops_trend_analysis_py/
 | **[pops_fft_kde_analysis_v1.2a.py](./PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus/)** | 環境省手法（v1_1c, 最新ではありません）＋ベイズ分析（MCMC）＋　TI　（💡推奨版） | ベイズ統計, MCMC |
 
 ### 🎈 Streamlit アプリケーション (`ST_`)
+
+実行: streamlit run ファイル名
+
 
 | ファイル名 | 概要 |
 | :--- | :--- |
@@ -188,6 +193,7 @@ streamlit run app.py  # ※実際のファイル名に合わせて変更して�
 ## 🤖 AI アシスタンス表記
 
 本リポジトリに含まれるコードおよびドキュメントの生成・最適化にあたっては、支援ツールとして **Google Gemini** および **Microsoft Copilot** を活用しています。
+レファクタリングに　**Anthropic Claud　Code**　を使用している場合があります。
 
 ---
 
