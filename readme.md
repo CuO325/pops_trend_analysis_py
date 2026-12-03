@@ -65,7 +65,7 @@ pops_trend_analysis_py/
 ##### [出力例 csv](./PY_MOE_KDE_AIC/kde_mle/水質_2025_moe_output.csv)
 
 
-👉 **[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)** AICでなくBayes Factorによるモデル比較
+👉 **[ST_ti_fft_kde_regression](./ST_ti_fft_kde_regression)** AICとBayes Factorによるモデル比較
 
 <img width="750" height="600" alt="13HCBD_ヘキサクロロブタ-1_3-ジエン_regression_20260806_195424" src="https://github.com/user-attachments/assets/5c13bf30-6dcc-4b47-8158-f778aae32113" />
 
@@ -76,8 +76,8 @@ pops_trend_analysis_py/
 - ブラウザ上で動作
 - 最新機能を実装
 - 
-  バッチ処理には、
-    > [PY_pops_moe_analysis_plus](./PY_pops_moe_analysis_plus/)　が、ST_ti_fft_kde_regressionと解析機能がほぼ同等です。
+  コマンドラインでのバッチ処理には、
+    > [PY_pops_moe_analysis_plus](./PY_pops_moe_analysis_plus/)　
 ---
 
 👉 **[PY_Hierarchical_numpyro](./PY_Hierarchical_numpyro/)**
