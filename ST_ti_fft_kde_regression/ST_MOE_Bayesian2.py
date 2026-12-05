@@ -141,13 +141,13 @@ for key in ["ols_results", "mle_results", "bayes_results", "ti_results"]:
     if key not in st.session_state:
         st.session_state[key] = {}
 
-    # キーが存在しない場合のみ初期化
-    if "substances" not in st.session_state:
-        st.session_state["substances"] = []
-    if "transform_map" not in st.session_state:
-        st.session_state["transform_map"] = {}
-    if "default_transform" not in st.session_state:
-        st.session_state["default_transform"] = "log10"
+# キーが存在しない場合のみ初期化
+if "substances" not in st.session_state:
+    st.session_state["substances"] = []
+if "transform_map" not in st.session_state:
+    st.session_state["transform_map"] = {}
+if "default_transform" not in st.session_state:
+    st.session_state["default_transform"] = "log10"
 
 # ==============================================================================
 # 📁 左側サイドバー（元の Tab 1: Data Entry + 元の Tab 3: MCMC Settings）
@@ -397,9 +397,11 @@ with main_tab2:
             for substance in substances:
                 safe_f_substance = file_name + "_" + clean_name(substance)
                 st.write(f"==================== {substance} ====================")
-                df = df_all[df_all['substance'] == substance].copy()
-                df['year'] = pd.to_numeric(df['year'], errors='coerce').astype('Int64')
-                df = df.dropna(subset=['year'])
+                df = prepare_substance_df(
+                df_all,
+                substance,
+                st.session_state.get('default_transform', 'log10'),
+            )
                 if len(df) < 24 or len(df["log_conc"].unique()) < 3:
                     st.write("Skip due to insufficient data or too many NDs.")
                     continue
@@ -414,9 +416,11 @@ with main_tab2:
             for substance in substances:
                 safe_f_substance = file_name + "_" + clean_name(substance)
                 st.write(f"==================== {substance} ====================")
-                df = df_all[df_all['substance'] == substance].copy()
-                df['year'] = pd.to_numeric(df['year'], errors='coerce').astype('Int64')
-                df = df.dropna(subset=['year'])
+                df = prepare_substance_df(
+                    df_all,
+                    substance,
+                    st.session_state.get('default_transform', 'log10'),
+                )
                 if len(df) < 24 or len(df["log_conc"].unique()) < 3:
                     st.write("Skip due to insufficient data or too many NDs.")
                     continue
@@ -430,9 +434,11 @@ with main_tab2:
             for substance in substances:
                 safe_f_substance = file_name + "_" + clean_name(substance)
                 st.write(f"==================== {substance} ====================")
-                df = df_all[df_all['substance'] == substance].copy()
-                df['year'] = pd.to_numeric(df['year'], errors='coerce').astype('Int64')
-                df = df.dropna(subset=['year'])
+                df = prepare_substance_df(
+                df_all,
+                substance,
+                st.session_state.get('default_transform', 'log10'),
+            )
                 if len(df) < 24 or len(df["log_conc"].unique()) < 3:
                     st.write("Skip due to insufficient data or too many NDs.")
                     continue
@@ -454,9 +460,11 @@ with main_tab2:
                 safe_f_substance = file_name + "_" + clean_name(substance)
                 st.write(f"\n==================== {substance} ====================")
 
-                df = df_all[df_all['substance'] == substance].copy()
-                df['year'] = pd.to_numeric(df['year'], errors='coerce').astype('Int64')
-                df = df.dropna(subset=['year'])
+                df = prepare_substance_df(
+                    df_all,
+                    substance,
+                    st.session_state.get('default_transform', 'log10'),
+                )
 
                 if len(df) < 24 or len(df["log_conc"].unique()) < 3:
                     st.warning(f"{substance}: Skip due to insufficient data.")
@@ -525,9 +533,11 @@ with main_tab2:
             safe_f_substance = file_name + "_" + clean_name(substance)
             st.write(f"\n==================== {substance} ====================")
 
-            df = df_all[df_all['substance'] == substance].copy()
-            df['year'] = pd.to_numeric(df['year'], errors='coerce')
-            df = df.dropna(subset=['year'])
+            df = prepare_substance_df(
+                df_all,
+                substance,
+                st.session_state.get('default_transform', 'log10'),
+            )
 
             if len(df) < 24 or len(df["log_conc"].unique()) < 3:
                 st.warning(f"{substance}: Skip due to insufficient data.")
@@ -598,8 +608,11 @@ with main_tab2:
                 st.warning(f"No analysis results found for {substance}. Please run analysis first.")
                 continue
 
-            df = df_all[df_all['substance'] == substance].copy()
-            df['year'] = pd.to_numeric(df['year'], errors='coerce')
+            df = prepare_substance_df(
+                df_all,
+                substance,
+                st.session_state.get('default_transform', 'log10'),
+            )
             df = df.dropna(subset=['year'])
 
             timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
