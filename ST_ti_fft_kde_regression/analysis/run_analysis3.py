@@ -34,6 +34,27 @@ from scipy.stats import jarque_bera, skew, kurtosis
 import io
 import base64
 
+def get_y_axis_label(df):
+  """DataFrame内の transform_method 列からY軸ラベルと変換名を返す　数値変換対応"""
+  method = "log10"
+  if (
+      isinstance(df, pd.DataFrame)
+      and "transform_method" in df.columns
+      and len(df) > 0
+  ):
+    val = df["transform_method"].iloc[0]
+    if pd.notna(val) and str(val).strip() != "":
+      method = str(val).strip()
+
+  label_map = {
+      "log10": "log10(Concentration)",
+      "none": "Concentration (Raw / Sub)",
+      "raw": "Concentration (Raw / Sub)",
+      "sqrt": "sqrt(Concentration)",
+  }
+  return method, label_map.get(method, f"{method}(Concentration)")
+
+
 def fig_to_base64(fig):
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=300, bbox_inches="tight")
@@ -1072,6 +1093,8 @@ def run_bayes_kde_auto_stop_fast(
     else:
         lookup = fixed_lookup
 
+    
+    """ 変換対応のため、未変換データで y のスケールが大きくなった場合でも初期ウォーカー散布と収束幅判定が適切に動くよう
     data_scale = {
         "x_range": x_centered.max() - x_centered.min(),
         "y_std": np.nanstd(y),
@@ -1083,6 +1106,20 @@ def run_bayes_kde_auto_stop_fast(
         np.array([a_mle, b_mle]) + rng.normal(scale=[0.02, 0.1], size=2)
         for _ in range(n_walkers)
     ])
+    """
+    x_range = max(1e-6, float(x_centered.max() - x_centered.min()))
+    y_std = max(1e-6, float(np.nanstd(y)))
+    data_scale = {"x_range": x_range, "y_std": y_std}
+    rng = np.random.default_rng(int(time.time() % 2**31))
+    n_walkers = max(2 * ndim, cfg.n_walkers)
+    a_init_scale = max(0.02, (y_std / x_range) * 0.1)
+    b_init_scale = max(0.1, y_std * 0.1)
+    initial_pos = np.vstack([
+        np.array([a_mle, b_mle])
+        + rng.normal(scale=[a_init_scale, b_init_scale], size=2)
+        for _ in range(n_walkers)
+    ])
+
 
     sampler = emcee.EnsembleSampler(
         n_walkers,
@@ -1122,8 +1159,16 @@ def run_bayes_kde_auto_stop_fast(
                 f"CI={ci} P(a<0)={p_neg if not np.isnan(p_neg) else 'nan'}"
             )
 
+        """変換対応　スケールに合わせます。
         ci_width = ci[1] - ci[0] if not np.any(np.isnan(ci)) else np.inf
         ci_is_stable = ci_width < ci_width_threshold
+        """
+        ci_width = ci[1] - ci[0] if not np.any(np.isnan(ci)) else np.inf
+        effective_ci_threshold = max(
+            ci_width_threshold, (y_std / x_range) * 0.05
+        )
+        ci_is_stable = ci_width < effective_ci_threshold
+
         direction_stable = (
             (not np.any(np.isnan(ci))) and ((ci[1] < 0) or (ci[0] > 0))
         )
@@ -1826,7 +1871,7 @@ def generate_html_report(df, ols_res, mle_res, bayes_res, ti_res, plot_path, out
 
 
 
-
+    """
     # --- Data Overview ---
     html.append("<h2>Data Overview</h2>")
     html.append(f"Number of data points: {len(df)}<br>")
@@ -1835,6 +1880,19 @@ def generate_html_report(df, ols_res, mle_res, bayes_res, ti_res, plot_path, out
 
     #html.append(f"substance: {df['substance'].iloc[0]}<br>")
     html.append(f"safe_f_substance: {safe_f_substance}<br>")    
+    """
+    # --- Data Overview ---
+    transform_method, y_axis_label = get_y_axis_label(df)
+    html.append("<h2>Data Overview</h2>")
+    html.append(f"Number of data points: {len(df)}<br>")
+    html.append(f"year: {df['year'].min()} ～ {df['year'].max()}<br>")
+    html.append(f"filename: {filename}.csv <br>")
+    # html.append(f"substance: {df['substance'].iloc[0]}<br>")
+    html.append(f"safe_f_substance: {safe_f_substance}<br>")
+    html.append(
+        f"Value transformation: {transform_method} ({y_axis_label})<br>"
+    )
+
     # --- OLS ---
     if ols_res and ols_res.get("safe_f_substance") == safe_f_substance:
     #if ols_res and safe_f_substance in st.session_state["ols_results"]:
@@ -2174,9 +2232,15 @@ def plot_regression_results2(
                     label="95% Credible Interval",
                 )
 
+    #ax.set_xlabel("Year")
+    #ax.set_ylabel("log(Concentration)")
+    #ax.set_title(f"{file_name}: {substance}")
+    _, y_axis_label = get_y_axis_label(df)
     ax.set_xlabel("Year")
-    ax.set_ylabel("log(Concentration)")
+    ax.set_ylabel(y_axis_label)
     ax.set_title(f"{file_name}: {substance}")
+
+
     ax.legend(loc="best")
     ax.grid(True, linestyle=":", alpha=0.6)
 
