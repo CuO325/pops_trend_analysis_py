@@ -52,7 +52,33 @@ streamlit run ST_MOE_Bayesian3.py
 
 自動的にブラウザが開かない場合は、指定されたローカルURL（例: `http://localhost:8501`）へアクセスしてください。
 
+## 解析フロー
 
+📁 Data Entry (sidebar)
+
+    ↓
+    
+📁 Data Preview (tab1)
+
+    ↓
+    
+📊 Distribution & Comparison (tab4)
+
+    ↓
+    
+変換方法決定 (sidebar)
+
+    ↓
+    
+📊 Run Analysis (tab2)
+
+    ↓
+    
+📈 Plot (tab3)
+
+    ↓
+    
+HTML Report
 
 # Tab 1: 📁 Data Preview 説明書 (`readme_tab1.md`)
 
