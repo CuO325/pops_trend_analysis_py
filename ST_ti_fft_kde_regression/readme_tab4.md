@@ -1,7 +1,7 @@
 # Distribution & Comparisonタブ 説明書 (`readme_tab4.md`)
 
 ## 1. 概要
-**Distribution & Comparison (HV/MV)** タブは、CSVから読み込んだデータ（代替値適用後の実測スケール：`concentration_sub`）の分布特性と群間差を統計的に診断するための機能です。
+**Distribution & Comparison** タブは、CSVから読み込んだデータ（代替値適用後の実測スケール：`concentration_sub`）の分布特性と群間差を統計的に診断するための機能です。
 
 トレンド解析（OLS・MLE・FFT-KDEベイズ推定・TI）を実行する前に、対象データ（例えば、 HV サンプラーと MV サンプラーなど採取法・条件が異なる系列）が**正規分布**と**対数正規分布**のどちらに適合するかを判定し、サイドバーの変換設定（`log10` / `none` / `sqrt`）を適切に選択するための根拠を提供します。
 
