@@ -60,7 +60,7 @@ streamlit run ST_MOE_Bayesian3.py
 
 ### 📁 左側サイドバー (Sidebar)
 
-#### [reafme_sidebar](readme_sidebar.md)
+#### [readme_sidebar](readme_sidebar.md)
 
 * **Data Entry**: 解析対象の CSV ファイルをアップロード。
 * **MCMC Settings**: MCMCのチェイン数（`n_walkers`）、ステップ数（`n_steps`）、バーンイン割合（`burn_frac`）、TIの $\beta$ スケールなどを細かく設定。
@@ -71,13 +71,13 @@ streamlit run ST_MOE_Bayesian3.py
 * **Run Analysis**: ボタン一発で各種計算を実行（OLS, MLE, ベイズ, TI, HTMLレポート出力）。
 * **Plot**: 計算された傾き $a$ や切片 $b$ の後験分布（パラメータの確信度）をグラフィカルに確認。
   
-#### [reafme_tab1](readme_tab1.md)
+#### [readme_tab1](readme_tab1.md)
 
-#### [reafme_tab2](readme_tab2.md)
+#### [readme_tab2](readme_tab2.md)
 
-#### [reafme_tab3](readme_tab3.md)
+#### [readme_tab3](readme_tab3.md)
 
-#### [reafme_tab4](readme_tab4.md)
+#### [readme_tab4](readme_tab4.md)
 ---
 
 ## 📁 入力データフォーマット
