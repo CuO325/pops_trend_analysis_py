@@ -46,7 +46,7 @@ pip install streamlit numpy pandas matplotlib seaborn corner
 ターミナルで対象ディレクトリに移動し、以下のコマンドを実行します。
 
 ```bash
-streamlit run ti_fft_kde_regression_v1f.py
+streamlit run ST_MOE_Bayesian3.py
 
 ```
 
