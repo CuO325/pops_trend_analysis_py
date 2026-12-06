@@ -42,7 +42,7 @@
 | **Kurtosis（尖度）** | 正規分布を基準（`0`）とした尖り具合・裾の重さ（Fisher定義）。 |
 | **Shapiro_W / Shapiro_p** | 原スケールデータに対する Shapiro-Wilk 検定の統計量 $W$ と $p$ 値。$p < 0.05$ の場合、原スケールでの正規性は棄却されます。 |
 | **AD_A2 / AD_crit_5%** | Anderson-Darling 正規性検定の統計量 $A^2$ と有意水準 5% の臨界値。`AD_A2 > AD_crit_5%` の場合、正規分布からの逸脱が示唆されます。 |
-| **Log_Shapiro_W / Log_Shapiro_p** | 正の値（$> 0$）を自然対数変換したデータに対する Shapiro-Wilk 検定。これが $p \ge 0.05$ で $W$ が `1` に近ければ、対数正規分布によく適合しています。 |
+| **Log_Shapiro_W / Log_Shapiro_p** | 正の値（ $> 0$）を自然対数変換したデータに対する Shapiro-Wilk 検定。これが $p \ge 0.05$ で $W$ が `1` に近ければ、対数正規分布によく適合しています。 |
 | **AIC_Normal / AIC_Lognormal** | 正の値データに対して正規分布モデルと対数正規分布モデルを最尤推定で当てはめた際の赤池情報量規準（AIC）。値が小さい方が当てはまりが良好です。 |
 | **Delta_AIC** | `|AIC_Normal - AIC_Lognormal|`。一般に `2` 以上で明確な差、`10` 以上で非常に強い支持とみなされます。 |
 | **Better_Fit** | AIC比較に基づく推奨変換モードの自動判定（`Normal (none推奨)` または `Lognormal (log10推奨)`）。 |
