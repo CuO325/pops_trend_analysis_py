@@ -175,21 +175,7 @@ with st.sidebar:
         df_all["concentration_sub"] = df_all["concentration"].copy()
         df_all.loc[is_nondetect, "concentration_sub"] = substitute_value[is_nondetect]
 
-        """数値変換対応
-        df_all["log_conc"] = np.log10(df_all["concentration_sub"])
-        df_all = df_all.replace([np.inf, -np.inf], np.nan).dropna(
-            subset=["log_conc", "detection_limit", "concentration"]
-        )
 
-        # 変換されたデータを保存
-        output_path = f"data/{file_name}_conv.csv"
-        df_all.to_csv(output_path, index=False, encoding="utf-8-sig")
-        
-        # 他のタブでも使えるように Session State へ格納
-        st.session_state["df_all"] = df_all
-        st.session_state["substances"] = df_all['substance'].unique()
-        st.session_state["file_name"] = file_name
-        """
         df_all = df_all.replace([np.inf, -np.inf], np.nan).dropna(
             subset=["concentration_sub", "detection_limit", "concentration"]
         )
@@ -199,34 +185,48 @@ with st.sidebar:
         st.session_state["substances"] = df_all["substance"].unique()
         st.session_state["file_name"] = file_name
 
-        # 変換方式の選択UI（デフォルト + 物質ごとの個別設定）
+        def sync_all_transforms_to_default():
+            new_default = st.session_state["default_transform_select"]
+            st.session_state["default_transform"] = new_default
+            for sub in st.session_state.get("substances", []):
+                st.session_state["transform_map"][sub] = new_default
+                widget_key = f"transform_{clean_name(sub)}"
+                st.session_state[widget_key] = new_default
+
+
+        # 変換方式の選択UI（変更時に全物質を一斉に同じ値へ揃える）
         default_transform = st.selectbox(
             "Default value transformation",
             TRANSFORM_OPTIONS,
             index=TRANSFORM_OPTIONS.index(
                 st.session_state.get("default_transform", "log10")
             ),
-            help="log10: 対数変換, none: 変換なし（実測/代替値そのまま）, sqrt: 平方根変換",
+            key="default_transform_select",
+            on_change=sync_all_transforms_to_default,
+            help=(
+                "変更すると、下の『物質ごとの変換方法』もすべてこの値に一斉に揃います"
+            ),
         )
         st.session_state["default_transform"] = default_transform
 
         with st.expander("物質ごとの変換方法を指定（任意）", expanded=True):
-          for sub in st.session_state["substances"]:
-            current_choice = st.session_state["transform_map"].get(
-                sub, default_transform
-            )
-            idx = (
-                TRANSFORM_OPTIONS.index(current_choice)
-                if current_choice in TRANSFORM_OPTIONS
-                else 0
-            )
-            chosen = st.selectbox(
-                f"{sub}",
-                TRANSFORM_OPTIONS,
-                index=idx,
-                key=f"transform_{clean_name(sub)}",
-            )
-            st.session_state["transform_map"][sub] = chosen
+            for sub in st.session_state["substances"]:
+                current_choice = st.session_state["transform_map"].get(
+                    sub, default_transform
+                )
+                idx = (
+                    TRANSFORM_OPTIONS.index(current_choice)
+                    if current_choice in TRANSFORM_OPTIONS
+                    else 0
+                )
+                chosen = st.selectbox(
+                    f"{sub}",
+                    TRANSFORM_OPTIONS,
+                    index=idx,
+                    key=f"transform_{clean_name(sub)}",
+                )
+                st.session_state["transform_map"][sub] = chosen
+
 
         # 各物質の変換設定を反映したCSVを保存
         df_conv_list = [
@@ -767,11 +767,14 @@ with main_tab3:
 
             # データとパラメータの準備
             df_all = st.session_state.get("df_all")
-            if df_all is not None:
-                df_substance = df_all[
-                    df_all["substance"] == selected_substance_name
-                ].copy()
 
+            if df_all is not None:
+                # 変更前: df_substance = df_all[df_all["substance"] == selected_substance_name].copy()
+                df_substance = prepare_substance_df(
+                    df_all,
+                    selected_substance_name,
+                    st.session_state.get("default_transform", "log10"),
+                )
                 # 安定したファイル名・安全な物質名の生成
                 file_name = st.session_state.get("file_name", "dataset")
                 safe_f_substance = re.sub(
