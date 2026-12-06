@@ -11,7 +11,7 @@
 
 化学物質などの環境モニタリングデータ（濃度・不検出データ含む）に対し、最小二乗法 (OLS)、最大尤度推定 (MLE)、および FFT-KDE ベイズ推定を用いた傾向分析をブラウザ上で行える Streamlit アプリケーションです。
 
-![plot](examples/PCBwater_総PCB.png)
+<img width="1193" height="708" alt="image" src="https://github.com/user-attachments/assets/7aa7503e-67e0-4b0c-934b-036d8b455891" />
 
 ---
 
