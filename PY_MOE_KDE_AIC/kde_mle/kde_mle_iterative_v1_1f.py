@@ -500,99 +500,7 @@ def fit_yearly_const_mle(
 # 環境省（図5）準拠：年度ごとの残差 KDE を合成するモデル
 # =====================================================================
 
-def estimate_tolerance_yearly_old(
-    a0: float,
-    b0: float,
-    x_centered: np.ndarray,
-    y: np.ndarray,
-    warmup: int = 3,
-    min_tol: float = 1e-4,
-    max_tol: float = 1e-2,
-) -> float:
-    """年度別合成 KDE モデルのウォームアップ更新量から収束判定閾値 tolerance を自動推定する."""
-    a, b = a0, b0
-    deltas = []
 
-    for _ in range(warmup):
-        residuals = y - (a * x_centered + b)
-        yearly_kdes = build_yearly_kdes(residuals, x_centered)
-        
-        # 年度別KDEが作れなかった場合（全NDなど）はデフォルト値を返す
-        if not yearly_kdes:
-            return DEFAULT_TOLERANCE
-
-        res = minimize(
-            neg_log_likelihood_yearly_fixed_kde,
-            [a, b],
-            args=(x_centered, y, yearly_kdes),
-            method="L-BFGS-B",
-        )
-        a_new, b_new = res.x
-        deltas.append(np.linalg.norm([a_new - a, b_new - b]))
-        a, b = a_new, b_new
-        
-    if not deltas:
-        return DEFAULT_TOLERANCE
-
-    med = float(np.median(deltas))
-    # 下限(min_tol)だけでなく、初期ジャンプが大きい場合に備えて上限(max_tol)も設けると安全
-    
-    return float(np.clip(med * 1, min_tol, max_tol)) # ※倍率については後述の注意点を参照
-
-def build_yearly_kdes_old(
-    residuals: np.ndarray,
-    x_years: np.ndarray,
-    min_bw: float = YEARLY_MIN_BW,
-    center_yearly: bool = True,  # ★ 追加
-) -> list:
-    unique_years = np.unique(x_years)
-    yearly_kdes = []
-
-    overall_std = np.std(residuals)
-    if overall_std < YEARLY_STD_EPS:
-        return []
-    base_kde = gaussian_kde(residuals)
-    target_bw_abs = max(base_kde.factor * overall_std, min_bw)
-
-    for yr in unique_years:
-        yr_res = residuals[x_years == yr]
-        if len(yr_res) < 2:
-            continue
-
-        # ★ 線形モデルでは True（年度内平均を引いて形だけ合成）
-        # ★ 定数モデルでは False（年度間の平均のズレを残す）
-        if center_yearly:
-            yr_res = yr_res - np.mean(yr_res)
-
-        yr_std = np.std(yr_res)
-        if yr_std < YEARLY_FLAT_STD_EPS:
-            yr_res_jitter = yr_res + np.linspace(
-                -YEARLY_FLAT_JITTER, YEARLY_FLAT_JITTER, len(yr_res)
-            )
-            bw_factor = target_bw_abs / np.std(yr_res_jitter)
-            yearly_kdes.append(gaussian_kde(yr_res_jitter, bw_method=bw_factor))
-        else:
-            bw_factor = target_bw_abs / yr_std
-            yearly_kdes.append(gaussian_kde(yr_res, bw_method=bw_factor))
-
-    return yearly_kdes
-
-
-
-def eval_pooled_yearly_pdf_old(residuals: np.ndarray, yearly_kdes: list) -> np.ndarray:
-    """年度別 KDE の確率密度を等重みで合成（平均化）した PDF を返す.
-
-    図 5 の「足し合わせた共通分布」に相当する。年度 KDE が空の場合は
-    ``LOG_FLOOR`` で埋めた配列を返す。
-    """
-    if not yearly_kdes:
-        return np.full_like(residuals, LOG_FLOOR, dtype=float)
-
-    total_pdf = np.zeros_like(residuals, dtype=float)
-    for kde in yearly_kdes:
-        total_pdf += kde.pdf(residuals)
-
-    return total_pdf / len(yearly_kdes)
 
 
 def neg_log_likelihood_yearly_fixed_kde(
@@ -782,19 +690,15 @@ def _make_yearly_pooled_objective(
     x_centered: np.ndarray,
 ) -> KdeObjectiveFactory:
     """年度別合成 KDE の NLL を返すファクトリを生成する."""
-
     def factory(residuals: np.ndarray) -> Callable[..., float]:
-        yearly_kdes_fixed = build_yearly_kdes(residuals, x_centered)
-
+        # ★ タプルを展開してリストだけを受け取る
+        yearly_kdes_fixed, _ = build_yearly_kdes(residuals, x_centered)
         def objective(params: Sequence[float], x: np.ndarray, y: np.ndarray) -> float:
             return neg_log_likelihood_yearly_fixed_kde(
                 params, x, y, yearly_kdes_fixed
             )
-
         return objective
-
     return factory
-
 
 def run_mle_and_aic(
     df: pd.DataFrame, max_iter: int = DEFAULT_MAX_ITER, tolerance: float = DEFAULT_TOLERANCE
@@ -854,7 +758,8 @@ def calc_coef_ci_bootstrap_yearly(
         return (np.nan, np.nan), (np.nan, np.nan)
 
     # ★ 修正：第1引数が residuals、第2引数が x_centered
-    yearly_kdes = build_yearly_kdes(residuals, x_centered)
+    #yearly_kdes = build_yearly_kdes(residuals, x_centered)
+    yearly_kdes, _ = build_yearly_kdes(residuals, x_centered)
     if not yearly_kdes:
         return (np.nan, np.nan), (np.nan, np.nan)
 
@@ -896,21 +801,12 @@ def calc_coef_ci_bootstrap_yearly(
     ci_b = (float(np.percentile(b_samples, low_q)), float(np.percentile(b_samples, high_q)))
     return ci_a, ci_b
 
-
-
 def run_mle_and_aic_yearly_pooled(
     df: pd.DataFrame,
     max_iter: int = DEFAULT_MAX_ITER,
     tolerance: Optional[float] = None,
-    #tolerance: float = DEFAULT_TOLERANCE,
 ) -> tuple:
-    """環境省（図 5）準拠：年度別残差分布の合成による反復最尤推定と AIC 判定.
-
-    Returns
-    -------
-    tuple
-        ``(a1, b1, aic0, aic1, p1, x_base, converged_status, final_iter)``。
-    """
+    """環境省（図 5）準拠：年度別残差分布の合成による反復最尤推定と AIC 判定."""
     x_raw = df["year"].values
     x_base = x_raw.min()
     x_centered = x_raw - x_base
@@ -920,58 +816,89 @@ def run_mle_and_aic_yearly_pooled(
     # 初期値（OLS）
     a_current, b_current = np.polyfit(x_centered, y, 1)
 
-    # tolerance が未指定なら自動推定
     if tolerance is None:
         tolerance = estimate_tolerance_yearly(a_current, b_current, x_centered, y)
 
-    a1, b1, ll1, converged_status, final_iter = _iterative_mle(
-        x_centered,
-        y,
-        a_current,
-        b_current,
-        _make_yearly_pooled_objective(x_centered),
-        max_iter=max_iter,
-        tolerance=tolerance,
+    # 1. 1次式（線形モデル）の反復最尤推定
+    res_linear = fit_yearly_linear_mle(
+        a_current, b_current, x_centered, y, tol=tolerance, max_iter=max_iter
     )
+    a1 = res_linear["a"]
+    b1 = res_linear["b"]
+    ll1 = res_linear["log_likelihood"]
+    shared_bw_abs = res_linear["bandwidth_abs"]
+    final_iter = res_linear["converged_iter"]
+    converged_status = "収束" if final_iter < max_iter else "最大回数到達"
 
-    # --- 定数モデル（0次式） ---
-    result_0 = minimize(
-        neg_log_likelihood_yearly_0,
-        [np.mean(y)],
-        args=(x_centered, y),
-        method="L-BFGS-B",
+    # 2. 0次式（定数モデル）の反復最尤推定（1次式と同じバンド幅を使用）
+    res_const = fit_yearly_const_mle(
+        float(np.mean(y)), x_centered, y,
+        shared_bw_abs=shared_bw_abs, tol=tolerance, max_iter=max_iter
     )
-    ll0 = -result_0.fun
+    ll0 = res_const["log_likelihood"]
+
     aic0, aic1, p1, aicc0, aicc1, p1_c = compute_aic_posterior(
-            ll1,
-            ll0,
-            n_params_linear=2,
-            n_params_constant=1,
-            n_samples=n_samples,
-        )
-    
+        ll1, ll0, n_params_linear=2, n_params_constant=1, n_samples=n_samples
+    )
 
     ci_a_moe, ci_b_moe = calc_coef_ci_bootstrap_yearly(x_centered, y, a1, b1)
 
     return (
-        a1,
-        ci_a_moe,
-        b1,
-        ci_b_moe,
-        aic0,
-        aic1,
-        p1,
-        aicc0,
-        aicc1,
-        p1_c,
-        x_base,
-        converged_status,
-        final_iter,
-        tolerance,
+        a1, ci_a_moe, b1, ci_b_moe,
+        aic0, aic1, p1,
+        aicc0, aicc1, p1_c,
+        x_base, converged_status, final_iter, tolerance,
     )
 
-    #aic0, aic1, p1 = compute_aic_posterior(ll1, ll0)
-    #return a1, b1, aic0, aic1, p1, x_base, converged_status, final_iter
+def run_mle_and_aic_yearly_pooled_old(
+    df: pd.DataFrame,
+    max_iter: int = DEFAULT_MAX_ITER,
+    tolerance: Optional[float] = None,
+) -> tuple:
+    """環境省（図 5）準拠：年度別残差分布の合成による反復最尤推定と AIC 判定."""
+    x_raw = df["year"].values
+    x_base = x_raw.min()
+    x_centered = x_raw - x_base
+    y = df["log_conc"].values
+    n_samples = len(y)
+
+    # 初期値（OLS）
+    a_current, b_current = np.polyfit(x_centered, y, 1)
+
+    if tolerance is None:
+        tolerance = estimate_tolerance_yearly(a_current, b_current, x_centered, y)
+
+    # 1次式（線形モデル）の反復最尤推定
+    res_linear = fit_yearly_linear_mle(
+        a_current, b_current, x_centered, y, tol=tolerance, max_iter=max_iter
+    )
+    a1 = res_linear["a"]
+    b1 = res_linear["b"]
+    ll1 = res_linear["log_likelihood"]
+    shared_bw_abs = res_linear["bandwidth_abs"]
+    final_iter = res_linear["converged_iter"]
+    converged_status = "収束" if final_iter < max_iter else "最大回数到達"
+
+    # 0次式（定数モデル）の反復最尤推定（1次式と同じバンド幅を使用）
+    res_const = fit_yearly_const_mle(
+        float(np.mean(y)), x_centered, y, shared_bw_abs=shared_bw_abs, tol=tolerance, max_iter=max_iter
+    )
+    ll0 = res_const["log_likelihood"]
+
+    aic0, aic1, p1, aicc0, aicc1, p1_c = compute_aic_posterior(
+        ll1, ll0, n_params_linear=2, n_params_constant=1, n_samples=n_samples
+    )
+
+    ci_a_moe, ci_b_moe = calc_coef_ci_bootstrap_yearly(x_centered, y, a1, b1)
+
+    return (
+        a1, ci_a_moe, b1, ci_b_moe,
+        aic0, aic1, p1,
+        aicc0, aicc1, p1_c,
+        x_base, converged_status, final_iter, tolerance,
+    )
+
+
 
 
 # =====================================================================
@@ -1226,6 +1153,7 @@ def analyze_substance(df: pd.DataFrame, substance: str, filename: str) -> Option
     # --- ③ 環境省 図 5 準拠（年度別残差合成 KDE） ---
     print("\n=== Running KDE-MLE (MOE Fig.5 Yearly Pooled) ===")
     a_moe, b_moe, p1_moe = np.nan, np.nan, np.nan
+    ci_a_moe, ci_b_moe = (np.nan, np.nan), (np.nan, np.nan)  # ★ 追加
     aicc0_moe, aicc1_moe, p1_c_moe = np.nan, np.nan, np.nan
     trend_moe, status_moe, iters_moe = "エラー", "エラー", np.nan
     try:
