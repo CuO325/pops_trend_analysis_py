@@ -380,8 +380,121 @@ def estimate_tolerance_yearly(
     med = float(np.median(deltas))
     return float(np.clip(med, min_tol, max_tol))
 
-
 def fit_yearly_linear_mle(
+    a0: float,
+    b0: float,
+    x_centered: np.ndarray,
+    y: np.ndarray,
+    tol: float | None = None,
+    max_iter: int = 50,
+) -> dict:
+    """【1次式（線形モデル）】資料 (3)〜(5) 準拠の反復最尤推定."""
+    if tol is None:
+        tol = estimate_tolerance_yearly(a0, b0, x_centered, y)
+
+    a, b = float(a0), float(b0)
+    fixed_bw_abs = None
+
+    for it in range(1, max_iter + 1):
+        residuals = y - (a * x_centered + b)
+        # ★ 位置の識別可能性を担保するため、全残差の平均を 0 に合わせる
+        # （※年度ごとの平均ではなく、全期間を通じた残差の平均を 0 にするだけなので、
+        #    経年トレンドや年度間のズレは一切消去されません）
+        residuals = residuals - np.mean(residuals)
+
+        yearly_kdes, current_bw = build_yearly_kdes(residuals, x_centered)
+        if not yearly_kdes:
+            break
+        fixed_bw_abs = current_bw
+
+        res = minimize(
+            neg_log_likelihood_yearly_linear_fixed_kde,
+            [a, b],
+            args=(x_centered, y, yearly_kdes),
+            method="L-BFGS-B",
+        )
+        a_new, b_new = float(res.x[0]), float(res.x[1])
+
+        delta = float(np.linalg.norm([a_new - a, b_new - b]))
+        a, b = a_new, b_new
+        if delta < tol:
+            break
+
+    # 最終収束パラメータで対数尤度・AICを再評価
+    final_res = y - (a * x_centered + b)
+    final_res = final_res - np.mean(final_res)
+    final_kdes, fixed_bw_abs = build_yearly_kdes(final_res, x_centered)
+    final_nll = neg_log_likelihood_yearly_linear_fixed_kde(
+        [a, b], x_centered, y, final_kdes
+    )
+    log_likelihood = -final_nll
+    aic = -2.0 * log_likelihood + 2 * 2
+
+    return {
+        "a": a,
+        "b": b,
+        "log_likelihood": log_likelihood,
+        "aic": aic,
+        "bandwidth_abs": fixed_bw_abs,
+        "converged_iter": it,
+    }
+
+
+def fit_yearly_const_mle(
+    b0_init: float,
+    x_centered: np.ndarray,
+    y: np.ndarray,
+    shared_bw_abs: float | None,
+    tol: float = DEFAULT_TOLERANCE,
+    max_iter: int = 50,
+) -> dict:
+    """【0次式（定数モデル）】固定KDE反復最適化 ＋ 1次式と共通のバンド幅を使用."""
+    b0 = float(b0_init)
+
+    for it in range(1, max_iter + 1):
+        residuals = y - b0
+        # ★ 同様に全残差の平均を 0 に合わせて位置のドリフトを防ぐ
+        residuals = residuals - np.mean(residuals)
+
+        yearly_kdes, _ = build_yearly_kdes(
+            residuals, x_centered, target_bw_abs=shared_bw_abs
+        )
+        if not yearly_kdes:
+            break
+
+        res = minimize(
+            neg_log_likelihood_yearly_const_fixed_kde,
+            [b0],
+            args=(y, yearly_kdes),
+            method="L-BFGS-B",
+        )
+        b0_new = float(res.x[0])
+
+        if abs(b0_new - b0) < tol:
+            b0 = b0_new
+            break
+        b0 = b0_new
+
+    # 最終収束パラメータで対数尤度・AICを再評価
+    final_res = y - b0
+    final_res = final_res - np.mean(final_res)
+    final_kdes, _ = build_yearly_kdes(
+        final_res, x_centered, target_bw_abs=shared_bw_abs
+    )
+    final_nll = neg_log_likelihood_yearly_const_fixed_kde([b0], y, final_kdes)
+    log_likelihood = -final_nll
+    aic = -2.0 * log_likelihood + 2 * 1
+
+    return {
+        "a": 0.0,
+        "b": b0,
+        "log_likelihood": log_likelihood,
+        "aic": aic,
+        "bandwidth_abs": shared_bw_abs,
+        "converged_iter": it,
+    }
+
+def fit_yearly_linear_mle_old(
     a0: float,
     b0: float,
     x_centered: np.ndarray,
@@ -439,7 +552,7 @@ def fit_yearly_linear_mle(
     }
 
 
-def fit_yearly_const_mle(
+def fit_yearly_const_mle_old(
     b0_init: float,
     x_centered: np.ndarray,
     y: np.ndarray,
