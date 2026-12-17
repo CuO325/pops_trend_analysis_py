@@ -142,6 +142,9 @@ Distribution Model Comparison (AIC)
 ==============================
 ...
 ```
+<img width="995" height="390" alt="image" src="https://github.com/user-attachments/assets/f652bc79-9130-4890-98b6-4e4da1192f1d" />
+
+<img width="1189" height="790" alt="image" src="https://github.com/user-attachments/assets/490c5797-2a25-4f20-bdd6-8d628c7af1b6" />
 
 ---
 
