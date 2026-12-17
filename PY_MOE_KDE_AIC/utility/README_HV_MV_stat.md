@@ -1,4 +1,4 @@
-# HV_MV.py — 2群濃度データの統計解析・分布評価スクリプト
+# HV_MV_stat.py — 2群濃度データの統計解析・分布評価スクリプト
 
 `PY_MOE_KDE_AIC/utility/HV_MV_stat.py` は、`HV` 群と `MV` 群の濃度データ（`pg/m³`）を比較し、**基本統計量・正規性・等分散性・群間差検定・効果量・AICによる分布モデル比較・可視化**を一括で実行するPythonスクリプトです。
 
@@ -142,6 +142,9 @@ Distribution Model Comparison (AIC)
 ==============================
 ...
 ```
+<img width="995" height="390" alt="image" src="https://github.com/user-attachments/assets/f652bc79-9130-4890-98b6-4e4da1192f1d" />
+
+<img width="1189" height="790" alt="image" src="https://github.com/user-attachments/assets/490c5797-2a25-4f20-bdd6-8d628c7af1b6" />
 
 ---
 
