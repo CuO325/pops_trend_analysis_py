@@ -1,6 +1,5 @@
 
-# 📊 POPsTAP (pops_trend_analysis_py)
-
+# 📊 POPsTAP (Persistent Organic Pollutants Trend Analysis Platform)
 >環境モニタリングデータ向けの
 >時系列解析・ベイズモデリング・予測ツール集です。
 
