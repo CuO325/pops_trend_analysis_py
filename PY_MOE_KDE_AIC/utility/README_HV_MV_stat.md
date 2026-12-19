@@ -100,7 +100,8 @@ MV = np.array([...])
 Descriptive Statistics
 ==============================
 ...
-# 各群の基本統計量（サンプル数 N、平均 Mean、標準偏差 SD、中央値 Median、最小/最大値 Min/Max）
+# 各群の基本統計量
+（サンプル数 N、平均 Mean、標準偏差 SD、中央値 Median、最小/最大値 Min/Max）
 
 ==============================
 Shapiro-Wilk Test
@@ -137,13 +138,16 @@ Effect Size
 ==============================
 Cohen's d = ...
 Cliff's Delta = ...
-# 差の大きさを示す指標（Cohen's d: パラメトリック、Cliff's Delta: ノンパラメトリック）
+# 差の大きさを示す指標
+（Cohen's d: パラメトリック、Cliff's Delta: ノンパラメトリック）
 
 ==============================
 Additional Normality Tests & Shape
 ==============================
 ...
-# 分布の形状（歪度 Skewness・尖度 Kurtosis）、Anderson-Darling検定、対数変換後の正規性検定（Log-Shapiro-Wilk）
+# 分布の形状
+（歪度 Skewness・尖度 Kurtosis）、Anderson-Darling検定、
+対数変換後の正規性検定（Log-Shapiro-Wilk）
 ...
 
 ==============================
@@ -160,6 +164,7 @@ Distribution Model Comparison (AIC)
   Lognormal AIC : 244.0026
   -> Better fit : Normal (正規分布) (ΔAIC = 14.51)
 ...
+
 ```
 <img width="995" height="390" alt="image" src="https://github.com/user-attachments/assets/f652bc79-9130-4890-98b6-4e4da1192f1d" />
 
