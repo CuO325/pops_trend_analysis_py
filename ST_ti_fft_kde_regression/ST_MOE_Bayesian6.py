@@ -80,6 +80,58 @@ st.markdown("""
 #-- Known issue: If the substance name is the same, the session is overwritten, resulting in unintended output.
 # This issue can be addressed by changing the names of the chemicals, such as "PCB_Water" and "PCB_Air". 
 
+@st.cache_data
+def load_data(uploaded_file) -> pd.DataFrame:
+    # 1. 文字コードの揺れに対応
+    df_all = None
+    for enc in ("utf-8-sig", "utf-8", "cp932"):
+        try:
+            uploaded_file.seek(0)
+            df_all = pd.read_csv(uploaded_file, encoding=enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if df_all is None:
+        raise ValueError("CSVの文字コードを判定できませんでした（UTF-8 / cp932）。")
+
+    # 2. 列名のゆらぎ吸収
+    df_all.columns = [str(c).strip() for c in df_all.columns]
+    lower_map = {c.lower(): c for c in df_all.columns}
+    for req in ("substance", "concentration"):
+        if req not in lower_map:
+            raise ValueError(f"必須列 '{req}' が見つかりません。現在の列: {list(df_all.columns)}")
+
+    rename_map = {
+        lower_map["substance"]: "substance",
+        lower_map["concentration"]: "concentration",
+    }
+    if "year" in lower_map:
+        rename_map[lower_map["year"]] = "year"
+    if "detection_limit" in lower_map:
+        rename_map[lower_map["detection_limit"]] = "detection_limit"
+    df_all = df_all.rename(columns=rename_map)
+
+    # 3. 値クリーニングと ND 代替（1/2）
+    df_all["safe_substance"] = df_all["substance"].astype(str).apply(clean_name)
+    df_all["concentration"] = df_all["concentration"].apply(clean_value_user)
+
+    if "detection_limit" in df_all.columns:
+        df_all["detection_limit"] = df_all["detection_limit"].apply(clean_value_user)
+    else:
+        df_all["detection_limit"] = np.nan
+
+    has_dl = df_all["detection_limit"].notna()
+    is_nondetect = has_dl & (df_all["concentration"] <= df_all["detection_limit"])
+    df_all["concentration_sub"] = df_all["concentration"].copy()
+    df_all.loc[is_nondetect, "concentration_sub"] = (
+        df_all.loc[is_nondetect, "detection_limit"] / 2.0
+    )
+
+    df_all = df_all.replace([np.inf, -np.inf], np.nan).dropna(
+        subset=["concentration_sub", "concentration"]
+    )
+    return df_all
+
 def clean_name(name):
     safe_name = re.sub(r'[\\/:"*?<>|,\'.]', '_', name)
     return safe_name
@@ -88,7 +140,7 @@ def clean_value_user(val):
     if isinstance(val, str):
         val = val.replace('tr(', '').replace(')', '')
         val = val.replace('---', '')
-        val = val.replace('nd','0')
+        val = val.replace('nd','0') #'ND' や 'N.D.' が混ざるCSVでは NaN になります。
     try:
         if val == '': return np.nan
         return float(val)
@@ -125,6 +177,7 @@ def prepare_substance_df(
   )
   df["transform_method"] = transform_method
   df["log_conc"] = apply_transform(df["concentration_sub"], transform_method)
+  #detection_limit が空欄のCSVを読み込むと、Tab 2 の解析段階で結局全行落ちます.load_data（84–133行目）参照
   df = df.replace([np.inf, -np.inf], np.nan).dropna(
       subset=["year", "log_conc", "detection_limit", "concentration"]
   )
@@ -248,6 +301,218 @@ def compute_two_group_comparison(
   })
 
   return pd.DataFrame(rows)
+
+def build_substance_stats_header_html(
+    df_all: pd.DataFrame,
+    substances_target: list,
+    default_transform: str = "log10",
+    report_title: str = "Batch Summary",
+) -> str:
+    rows = []
+    for sub in substances_target:
+        sub_df = df_all[df_all["substance"] == sub].copy()
+        if sub_df.empty:
+            continue
+
+        val_col = "concentration_sub" if "concentration_sub" in sub_df.columns else "concentration"
+        vals = pd.to_numeric(sub_df[val_col], errors="coerce").to_numpy(dtype=float)
+        vals = vals[np.isfinite(vals)]
+
+        nd_count = 0
+        if "concentration" in sub_df.columns and "detection_limit" in sub_df.columns:
+            c = pd.to_numeric(sub_df["concentration"], errors="coerce")
+            dl = pd.to_numeric(sub_df["detection_limit"], errors="coerce")
+            nd_count = int((dl.notna() & (c <= dl)).sum())
+
+        diag = compute_distribution_diagnostics(vals, str(sub))
+        t_method = st.session_state.get("transform_map", {}).get(sub, default_transform)
+
+        rows.append({
+            "Substance": str(sub),
+            "Transform": t_method,
+            "N": diag["N"],
+            "ND": nd_count,
+            "Mean": round(diag["Mean"], 4) if np.isfinite(diag["Mean"]) else np.nan,
+            "SD": round(diag["SD"], 4) if np.isfinite(diag["SD"]) else np.nan,
+            "Median": round(diag["Median"], 4) if np.isfinite(diag["Median"]) else np.nan,
+            "Shapiro_p": f"{diag['Shapiro_p']:.2e}" if np.isfinite(diag["Shapiro_p"]) else "—",
+            "AIC_Norm": round(diag["AIC_Normal"], 2) if np.isfinite(diag["AIC_Normal"]) else np.nan,
+            "AIC_Log": round(diag["AIC_Lognormal"], 2) if np.isfinite(diag["AIC_Lognormal"]) else np.nan,
+            "Better_Fit": diag["Better_Fit"],
+        })
+
+    if not rows:
+        return ""
+
+    table_html = pd.DataFrame(rows).to_html(index=False, escape=False)
+    return (
+        '<section id="substance-stats-summary" style="margin-bottom:24px;">'
+        f"<h2>Individual Substance Statistics ({report_title})</h2>"
+        f"{table_html}"
+        "</section>"
+    )
+
+def build_tab4_single_substance_html(
+    df_all: pd.DataFrame,
+    substance: str,
+    file_name: str = "",
+) -> str:
+    """1物質専用の Distribution & Statistical Diagnostics (Tab 4相当) HTMLを生成する"""
+    import io
+    import base64
+
+    sub_df = df_all[df_all["substance"] == substance].copy()
+    if sub_df.empty:
+        return ""
+
+    val_col = "concentration_sub" if "concentration_sub" in sub_df.columns else "concentration"
+    vals = pd.to_numeric(sub_df[val_col], errors="coerce").to_numpy(dtype=float)
+    vals = vals[np.isfinite(vals)]
+    if len(vals) == 0:
+        return ""
+
+    diag = compute_distribution_diagnostics(vals, str(substance))
+
+    # 1. Descriptive Statistics
+    desc_df = pd.DataFrame([{
+        "Substance": diag["Substance"],
+        "N": diag["N"],
+        "Mean": f"{diag['Mean']:.4f}" if np.isfinite(diag["Mean"]) else "—",
+        "SD": f"{diag['SD']:.4f}" if np.isfinite(diag["SD"]) else "—",
+        "Median": f"{diag['Median']:.4f}" if np.isfinite(diag["Median"]) else "—",
+        "Min": f"{diag['Min']:.4f}" if np.isfinite(diag["Min"]) else "—",
+        "Max": f"{diag['Max']:.4f}" if np.isfinite(diag["Max"]) else "—",
+    }])
+
+    # 2. Normality Tests & AIC
+    norm_df = pd.DataFrame([{
+        "Substance": diag["Substance"],
+        "Skewness": f"{diag['Skewness']:.4f}" if np.isfinite(diag["Skewness"]) else "—",
+        "Kurtosis": f"{diag['Kurtosis']:.4f}" if np.isfinite(diag["Kurtosis"]) else "—",
+        "Shapiro_W": f"{diag['Shapiro_W']:.4f}" if np.isfinite(diag["Shapiro_W"]) else "—",
+        "Shapiro_p": f"{diag['Shapiro_p']:.2e}" if np.isfinite(diag["Shapiro_p"]) else "—",
+        "AD_A2": f"{diag['AD_A2']:.4f}" if np.isfinite(diag["AD_A2"]) else "—",
+        "AD_crit_5%": f"{diag['AD_crit_5%']:.4f}" if np.isfinite(diag["AD_crit_5%"]) else "—",
+        "Log_Shapiro_W": f"{diag['Log_Shapiro_W']:.4f}" if np.isfinite(diag["Log_Shapiro_W"]) else "—",
+        "Log_Shapiro_p": f"{diag['Log_Shapiro_p']:.2e}" if np.isfinite(diag["Log_Shapiro_p"]) else "—",
+        "AIC_Normal": f"{diag['AIC_Normal']:.2f}" if np.isfinite(diag["AIC_Normal"]) else "—",
+        "AIC_Lognormal": f"{diag['AIC_Lognormal']:.2f}" if np.isfinite(diag["AIC_Lognormal"]) else "—",
+        "Better_Fit": diag["Better_Fit"],
+    }])
+
+    def _fig_to_img_tag(fig) -> str:
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=130, bbox_inches="tight")
+        plt.close(fig)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return f'<img src="data:image/png;base64,{b64}" style="max-width:100%; height:auto;" />'
+
+    # 3. Distribution Overview Plots (Boxplot / Violin / Histogram)
+    fig1, axes1 = plt.subplots(1, 3, figsize=(13, 3.8))
+    axes1[0].boxplot(vals, labels=[str(substance)])
+    axes1[0].set_title("Boxplot")
+    axes1[0].set_ylabel("Concentration")
+
+    axes1[1].violinplot(vals, showmeans=False, showmedians=True)
+    axes1[1].set_xticks([1])
+    axes1[1].set_xticklabels([str(substance)])
+    axes1[1].set_title("Violin Plot")
+
+    axes1[2].hist(vals, bins="auto", alpha=0.75, edgecolor="white")
+    axes1[2].set_title("Histogram")
+    axes1[2].set_xlabel("Concentration")
+    axes1[2].set_ylabel("Count")
+    fig1.tight_layout()
+    img1_html = _fig_to_img_tag(fig1)
+
+    # 4. QQ Plots (Raw vs Log) & ECDF
+    fig2, axes2 = plt.subplots(1, 3, figsize=(13, 3.8))
+    stats.probplot(vals, dist="norm", plot=axes2[0])
+    axes2[0].set_title(f"QQ Plot (Raw): {substance}")
+
+    pos_vals = vals[vals > 0]
+    if len(pos_vals) >= 3:
+        stats.probplot(np.log10(pos_vals), dist="norm", plot=axes2[1])
+        axes2[1].set_title(f"QQ Plot (log10): {substance}")
+    else:
+        axes2[1].text(0.5, 0.5, "Insufficient positive data", ha="center", va="center")
+        axes2[1].set_title(f"QQ Plot (log10): {substance}")
+
+    sorted_v = np.sort(vals)
+    ecdf_y = np.arange(1, len(sorted_v) + 1) / len(sorted_v)
+    axes2[2].step(sorted_v, ecdf_y, where="post")
+    axes2[2].set_title(f"ECDF: {substance}")
+    axes2[2].set_xlabel("Concentration")
+    axes2[2].set_ylabel("Cumulative Probability")
+    fig2.tight_layout()
+    img2_html = _fig_to_img_tag(fig2)
+
+    table_style = 'style="border-collapse:collapse; width:100%; font-size:12px; margin:8px 0 16px 0;" border="1"'
+    desc_html = desc_df.to_html(index=False, escape=False).replace('<table border="1" class="dataframe">', f"<table {table_style}>")
+    norm_html = norm_df.to_html(index=False, escape=False).replace('<table border="1" class="dataframe">', f"<table {table_style}>")
+
+    return (
+        '<section id="tab4-diagnostics" style="margin-top:32px; padding-top:16px; border-top:2px solid #ccc;">'
+        f"<h2>Distribution &amp; Statistical Diagnostics (Tab 4) — {substance}</h2>"
+        "<h3>1. Descriptive Statistics (基本統計量)</h3>"
+        f"{desc_html}"
+        "<h3>2. Normality Tests &amp; Distribution Model Comparison (AIC)</h3>"
+        f"{norm_html}"
+        "<h3>3. Two-Group Comparison</h3>"
+        "<p style='font-size:12px;color:#666;'>※ 個別物質モードのため、2群比較検定はスキップしています。</p>"
+        "<h3>4. Distribution Overview Plots</h3>"
+        f"{img1_html}"
+        "<h3>5. QQ Plots (Raw vs Log) &amp; ECDF</h3>"
+        f"{img2_html}"
+        "</section>"
+    )
+
+
+def inject_tab4_and_stats_into_html(
+    html_path: str,
+    stats_header_html: str,
+    tab4_html: str | None = None,
+    expected_dataset_name: str | None = None,
+) -> None:
+    if not html_path or not os.path.exists(html_path):
+        return
+
+    with open(html_path, "r", encoding="utf-8") as f:
+        html_text = f.read()
+
+    html_text = re.sub(r"<!-- STATS_HEADER_START -->.*?<!-- STATS_HEADER_END -->\s*", "", html_text, flags=re.DOTALL)
+    html_text = re.sub(r"<!-- TAB4_SECTION_START -->.*?<!-- TAB4_SECTION_END -->\s*", "", html_text, flags=re.DOTALL)
+
+    header_block = (
+        f"<!-- STATS_HEADER_START -->\n{stats_header_html}\n<!-- STATS_HEADER_END -->"
+        if stats_header_html else ""
+    )
+
+    tab4_dataset = st.session_state.get("tab4_dataset_name")
+    can_use_tab4 = bool(tab4_html) and (
+        expected_dataset_name is None or tab4_dataset == expected_dataset_name
+    )
+    tab4_block = (
+        f"<!-- TAB4_SECTION_START -->\n{tab4_html}\n<!-- TAB4_SECTION_END -->"
+        if can_use_tab4 else ""
+    )
+
+    body_match = re.search(r"<body\b[^>]*>", html_text, flags=re.IGNORECASE)
+    if body_match:
+        pos = body_match.end()
+        html_text = html_text[:pos] + (f"\n{header_block}\n" if header_block else "\n") + html_text[pos:]
+
+    if tab4_block:
+        if "</body>" in html_text:
+            html_text = html_text.replace("</body>", f"{tab4_block}\n</body>", 1)
+        else:
+            html_text += f"\n{tab4_block}"
+
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(html_text)
+
+
+
 # --- ページ設定 ---
 st.set_page_config(
     page_title="Bayesian Trend Analysis",
@@ -274,36 +539,27 @@ if "default_transform" not in st.session_state:
 with st.sidebar:
     st.header("📁 Data Entry")
     uploaded = st.file_uploader("Select a CSV file", type=["csv"])
-
     if uploaded:
-        df_all = pd.read_csv(uploaded)
-        file_name = uploaded.name if hasattr(uploaded, 'name') else "uploaded_data.csv"
-        file_name = file_name.rsplit('.', 1)[0]  # 拡張子を除去
-        
+        file_name = uploaded.name if hasattr(uploaded, "name") else "uploaded_data.csv"
+        file_name = file_name.rsplit(".", 1)[0]
         st.caption(f"**Loaded File:** {uploaded.name}")
-        
-        # substance名を安全化
-        df_all["safe_substance"] = df_all["substance"].apply(clean_name)
+
+        try:
+            df_all = load_data(uploaded)
+        except Exception as e:
+            st.error(f"CSVの読み込みに失敗しました: {e}")
+            st.stop()
+
         df_all["safe_f_substance"] = file_name + "_" + df_all["safe_substance"]
-        
-        df_all["concentration"] = df_all["concentration"].apply(clean_value_user)
-        df_all["detection_limit"] = df_all["detection_limit"].apply(clean_value_user)
-
-        is_nondetect = df_all["concentration"] <= df_all["detection_limit"]
-        substitute_value = df_all["detection_limit"] / 2.0     #np.sqrt(2)
-        df_all["concentration_sub"] = df_all["concentration"].copy()
-        df_all.loc[is_nondetect, "concentration_sub"] = substitute_value[is_nondetect]
-
-
-        df_all = df_all.replace([np.inf, -np.inf], np.nan).dropna(
-            subset=["concentration_sub", "detection_limit", "concentration"]
-        )
 
         # 他のタブでも使えるように Session State へ格納
         st.session_state["df_all"] = df_all
-        st.session_state["substances"] = df_all["substance"].unique()
+        st.session_state["substances"] = list(df_all["substance"].unique())
         st.session_state["file_name"] = file_name
 
+
+
+        
         def sync_all_transforms_to_default():
             new_default = st.session_state["default_transform_select"]
             st.session_state["default_transform"] = new_default
@@ -357,8 +613,12 @@ with st.sidebar:
             if df_conv_list
             else df_all.copy()
         )
+
+
+        os.makedirs("data", exist_ok=True)
         output_path = f"data/{file_name}_conv.csv"
         df_conv.to_csv(output_path, index=False, encoding="utf-8-sig")
+
     else:
         st.info("Please upload a CSV file to proceed.")
 
@@ -574,6 +834,9 @@ with main_tab2:
         st.subheader("2. 全物質: 全手法の一括解析 & HTMLレポート生成")
         st.caption("💡 全物質に対して OLS / MLE / ベイズ を一括実行し、解析結果を **HTMLファイル** として自動保存します。jsonファイルは作成しません。") #st.info
 
+
+
+
         if st.button("🚀 全手法を一括実行 ＋ HTMLレポート保存", type="tertiary", use_container_width=True):
             for substance in substances:
                 safe_f_substance = file_name + "_" + clean_name(substance)
@@ -612,7 +875,37 @@ with main_tab2:
                 fig, plot_path = plot_regression_results2(df, substance, file_name, safe_f_substance, ols_result, mle_result, bayes_result)
                 fig.savefig(f"outputs/{plot_path}", dpi=150, bbox_inches="tight")
 
-                path = generate_html_report(df, ols_result, mle_result, bayes_result, None, plot_path, out_path, safe_f_substance)
+
+
+                path = generate_html_report(
+                    df, ols_result, mle_result, bayes_result, None, plot_path, out_path, safe_f_substance
+                )
+
+                target_list = list(substances)
+
+
+                stats_header_html = build_substance_stats_header_html(
+                    df_all=df_all,
+                    substances_target=[substance],
+                    default_transform=st.session_state.get("default_transform", "log10"),
+                    report_title=f"{file_name} - {substance}",
+                )
+
+                # 解析対象物質 (substance) の1群用 Tab 4 HTML をその場で生成
+                tab4_html_for_sub = build_tab4_single_substance_html(
+                    df_all=df_all,
+                    substance=substance,
+                    file_name=file_name,
+                )
+
+                inject_tab4_and_stats_into_html(
+                    html_path=path,
+                    stats_header_html=stats_header_html,
+                    tab4_html=tab4_html_for_sub,
+                    expected_dataset_name=None,  # ← その場で生成するので tab4_dataset_name チェックは不要
+                )
+
+
                 st.success(f"📄 {substance}: HTMLレポートを保存しました: {out_path}")
                 #表示の調整
                 abs_path = os.path.abspath(path)
@@ -690,6 +983,31 @@ with main_tab2:
             #st.write("DEBUG before HTML keys:", ti_result.keys())
 
             path = generate_html_report(df, ols_result, mle_result, bayes_result, ti_result, plot_path, out_path, safe_f_substance)
+            #path = generate_html_report(df, ols_result, mle_result, bayes_result, None, plot_path, out_path, safe_f_substance)
+
+            # ループ内: generate_html_report 実行後（861行目の直後）
+
+            stats_header_html = build_substance_stats_header_html(
+                df_all=df_all,
+                substances_target=[substance],
+                default_transform=st.session_state.get("default_transform", "log10"),
+                report_title=f"{file_name} - {substance}",
+            )
+
+            # 解析対象物質 (substance) の1群用 Tab 4 HTML をその場で生成
+            tab4_html_for_sub = build_tab4_single_substance_html(
+                df_all=df_all,
+                substance=substance,
+                file_name=file_name,
+            )
+
+            inject_tab4_and_stats_into_html(
+                html_path=path,
+                stats_header_html=stats_header_html,
+                tab4_html=tab4_html_for_sub,
+                expected_dataset_name=None,  # ← その場で生成するので tab4_dataset_name チェックは不要
+            )
+
             st.success(f"{substance}: The HTML report has been saved: {path}")
 
         end_time = datetime.datetime.now()
@@ -749,6 +1067,8 @@ with main_tab2:
             # 相対パスを絶対パスに変換して開く
             abs_path = os.path.abspath(path)
             webbrowser.open(f"file://{abs_path}")
+
+
 
 # -----------------------------
 # 📈 Main Tab 3: Plots
@@ -937,6 +1257,167 @@ with main_tab3:
 # =====================================================================
 # Main Tab 4: Distribution & Comparison (HV_MV.py 相当の分布・統計診断)
 # =====================================================================
+
+import base64
+import io
+
+def fig_to_base64_img(fig) -> str:
+    """Matplotlib の Figure を Base64 エンコードされた <img> タグに変換"""
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=150, bbox_inches="tight")
+    buf.seek(0)
+    b64 = base64.b64encode(buf.read()).decode("utf-8")
+    return f'<img src="data:image/png;base64,{b64}" style="max-width:100%; height:auto; margin:10px 0;">'
+
+
+def build_tab4_html_section(desc_show, norm_show, cmp_show, fig_ov_html, fig_sub_html_list) -> str:
+    """Tab 4 の表とグラフを HTML セクションとして組み立てる"""
+    table_style = 'style="border-collapse:collapse; width:100%; font-size:12px; margin-bottom:16px;" border="1"'
+    parts = [
+        '<hr style="margin:30px 0;">',
+        '<h2>Distribution &amp; Statistical Diagnostics (Tab 4)</h2>',
+        '<h3>1. Descriptive Statistics（基本統計量）</h3>',
+        desc_show.to_html(index=False, escape=False).replace('<table border="1" class="dataframe">', f'<table {table_style}>'),
+        '<h3>2. Normality Tests &amp; Distribution Model Comparison (AIC)</h3>',
+        norm_show.to_html(index=False, escape=False).replace('<table border="1" class="dataframe">', f'<table {table_style}>'),
+    ]
+    if cmp_show is not None:
+        parts.extend([
+            '<h3>3. Two-Group Comparison（2群間の差・等分散性・効果量）</h3>',
+            cmp_show.to_html(index=False, escape=False).replace('<table border="1" class="dataframe">', f'<table {table_style}>'),
+        ])
+    parts.extend([
+        '<h3>4. Distribution Overview Plots</h3>',
+        fig_ov_html,
+        '<h3>5. QQ Plots (Raw vs Log) &amp; ECDF Comparison</h3>',
+        *fig_sub_html_list,
+    ])
+    return "\n".join(parts)
+
+def build_substance_stats_header_html(
+    df_all: pd.DataFrame,
+    substances_target: list,
+    default_transform: str = "log10",
+    report_title: str = "Batch Summary",
+) -> str:
+    """All/複数物質バッチ処理時に、対象物質ごとの統計値をHTML先頭用テーブルとして生成"""
+    rows = []
+    for sub in substances_target:
+        sub_df = df_all[df_all["substance"] == sub].copy()
+        if sub_df.empty:
+            continue
+
+        val_col = "concentration_sub" if "concentration_sub" in sub_df.columns else "concentration"
+        vals = pd.to_numeric(sub_df[val_col], errors="coerce").to_numpy(dtype=float)
+        vals = vals[np.isfinite(vals)]
+
+        nd_count = 0
+        if "concentration" in sub_df.columns and "detection_limit" in sub_df.columns:
+            c = pd.to_numeric(sub_df["concentration"], errors="coerce")
+            dl = pd.to_numeric(sub_df["detection_limit"], errors="coerce")
+            nd_count = int((dl.notna() & (c <= dl)).sum())
+
+        diag = compute_distribution_diagnostics(vals, str(sub))
+        t_method = st.session_state.get("transform_map", {}).get(sub, default_transform)
+
+        rows.append({
+            "Substance": str(sub),
+            "Transform": t_method,
+            "N": diag["N"],
+            "ND": nd_count,
+            "Mean": round(diag["Mean"], 4) if np.isfinite(diag["Mean"]) else np.nan,
+            "SD": round(diag["SD"], 4) if np.isfinite(diag["SD"]) else np.nan,
+            "Median": round(diag["Median"], 4) if np.isfinite(diag["Median"]) else np.nan,
+            "Min": round(diag["Min"], 4) if np.isfinite(diag["Min"]) else np.nan,
+            "Max": round(diag["Max"], 4) if np.isfinite(diag["Max"]) else np.nan,
+            "Shapiro_p": f"{diag['Shapiro_p']:.2e}" if np.isfinite(diag["Shapiro_p"]) else "—",
+            "AIC_Norm": round(diag["AIC_Normal"], 2) if np.isfinite(diag["AIC_Normal"]) else np.nan,
+            "AIC_Log": round(diag["AIC_Lognormal"], 2) if np.isfinite(diag["AIC_Lognormal"]) else np.nan,
+            "Better_Fit": diag["Better_Fit"],
+        })
+
+    if not rows:
+        return ""
+
+    stats_df = pd.DataFrame(rows)
+    table_style = (
+        'style="border-collapse:collapse; width:100%; font-size:12px; margin:12px 0 20px 0;" border="1"'
+    )
+    table_html = stats_df.to_html(index=False, escape=False).replace(
+        '<table border="1" class="dataframe">', f"<table {table_style}>"
+    )
+    return (
+        '<section id="substance-stats-summary" style="margin-bottom:24px;">'
+        f"<h2>Individual Substance Statistics ({report_title})</h2>"
+        "<p style='font-size:12px;color:#555;'>"
+        "Tab 4 の分布診断指標（concentration_sub 基準）と整合させた物質別サマリーです。"
+        "</p>"
+        f"{table_html}"
+        "</section>"
+    )
+
+
+def inject_tab4_and_stats_into_html_old(
+    html_path: str,
+    stats_header_html: str,
+    tab4_html: str | None = None,
+    expected_dataset_name: str | None = None,
+) -> None:
+    """HTML先頭に個別物質統計値を挿入し、整合性が取れたTab 4セクションを追記する"""
+    if not os.path.exists(html_path):
+        return
+
+    with open(html_path, "r", encoding="utf-8") as f:
+        html_text = f.read()
+
+    # 同一ファイルへの二重挿入防止
+    html_text = re.sub(
+        r"<!-- STATS_HEADER_START -->.*?<!-- STATS_HEADER_END -->\s*",
+        "",
+        html_text,
+        flags=re.DOTALL,
+    )
+    html_text = re.sub(
+        r"<!-- TAB4_SECTION_START -->.*?<!-- TAB4_SECTION_END -->\s*",
+        "",
+        html_text,
+        flags=re.DOTALL,
+    )
+
+    header_block = (
+        f"<!-- STATS_HEADER_START -->\n{stats_header_html}\n<!-- STATS_HEADER_END -->"
+        if stats_header_html
+        else ""
+    )
+
+    # データセット名が一致する場合のみ Tab 4 全体HTMLを差し込む（ズレ防止）
+    tab4_dataset = st.session_state.get("tab4_dataset_name")
+    can_use_tab4 = bool(tab4_html) and (
+        expected_dataset_name is None or tab4_dataset == expected_dataset_name
+    )
+    tab4_block = (
+        f"<!-- TAB4_SECTION_START -->\n{tab4_html}\n<!-- TAB4_SECTION_END -->"
+        if can_use_tab4
+        else ""
+    )
+
+    body_match = re.search(r"<body\b[^>]*>", html_text, flags=re.IGNORECASE)
+    if body_match:
+        insert_pos = body_match.end()
+        html_text = (
+            html_text[:insert_pos]
+            + (f"\n{header_block}\n" if header_block else "\n")
+            + html_text[insert_pos:]
+        )
+    if tab4_block:
+        if "</body>" in html_text:
+            html_text = html_text.replace("</body>", f"{tab4_block}\n</body>", 1)
+        else:
+            html_text += f"\n{tab4_block}"
+
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(html_text)
+
 with main_tab4:
   def format_p_val(v):
     if pd.isna(v):
@@ -1034,9 +1515,11 @@ with main_tab4:
           )
         st.dataframe(norm_show, use_container_width=True, hide_index=True)
 
-        
+        # 3. 2群以上選ばれている場合の群間比較検定 の前に初期化
+        cmp_show = None
 
         # 3. 2群以上選ばれている場合の群間比較検定
+        
         if len(group_data) >= 2:
           st.subheader("3. Two-Group Comparison（2群間の差・等分散性・効果量）")
           names = list(group_data.keys())
@@ -1085,10 +1568,12 @@ with main_tab4:
 
         plt.tight_layout()
         st.pyplot(fig_ov)
+        fig_ov_html = fig_to_base64_img(fig_ov) # 4. Distribution Overview Plots の st.pyplot(fig_ov) の直後に追加
         plt.close(fig_ov)
 
         # 5. 物質ごとの QQ Plot (Raw vs Log) & ECDF 比較
         st.subheader("5. QQ Plots (Raw vs Log) & ECDF Comparison")
+        fig_sub_html_list = []      # 5. QQ Plots & ECDF Comparison のループ前でリストを初期化
         for sub, arr in group_data.items():
           fig_sub, axes_sub = plt.subplots(1, 3, figsize=(14, 4.0))
 
@@ -1143,6 +1628,47 @@ with main_tab4:
 
           plt.tight_layout()
           st.pyplot(fig_sub)
+          fig_sub_html_list.append(f"<h4>{sub}</h4>\n" + fig_to_base64_img(fig_sub))
           plt.close(fig_sub)
+
+        # Tab 4 の HTML セクションを組み立てて session_state に保持
+        tab4_html = build_tab4_html_section(
+            desc_show, norm_show, cmp_show, fig_ov_html, fig_sub_html_list
+        )
+        st.session_state["tab4_html"] = tab4_html
+        #st.session_state["tab4_dataset_name"] = st.session_state.get("file_name")   #追加
+
+
+        # Tab 4 側で tab4_html を保存している箇所の直後に追加
+        if "tab4_html_map" not in st.session_state:
+            st.session_state["tab4_html_map"] = {}
+
+        # selected_subs が1物質のとき、または選択中物質ごとに紐づけ
+        for _sub in selected_subs:
+            st.session_state["tab4_html_map"][_sub] = tab4_html
+
+        st.session_state["tab4_html"] = tab4_html
+        st.session_state["tab4_dataset_name"] = st.session_state.get("file_name")
+
+
+
+
+
+        # Tab 4 単体の HTML ダウンロードボタン
+        standalone_html = f"""<!DOCTYPE html>
+        <html lang="ja">
+        <head><meta charset="utf-8"><title>Distribution & Diagnostics</title></head>
+        <body style="font-family:sans-serif; margin:20px;">
+        {tab4_html}
+        </body>
+        </html>"""
+        st.download_button(
+            label="📄 Tab 4 の結果を HTML でダウンロード",
+            data=standalone_html.encode("utf-8"),
+            file_name="tab4_distribution_diagnostics.html",
+            mime="text/html",
+        )
+
+    
   else:
     st.info("Please upload a CSV file in the sidebar first.")
