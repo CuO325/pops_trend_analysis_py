@@ -308,6 +308,7 @@ def build_substance_stats_header_html(
     default_transform: str = "log10",
     report_title: str = "Batch Summary",
 ) -> str:
+    """All/複数物質バッチ処理時に、対象物質ごとの統計値をHTML先頭用テーブルとして生成"""
     rows = []
     for sub in substances_target:
         sub_df = df_all[df_all["substance"] == sub].copy()
@@ -335,6 +336,8 @@ def build_substance_stats_header_html(
             "Mean": round(diag["Mean"], 4) if np.isfinite(diag["Mean"]) else np.nan,
             "SD": round(diag["SD"], 4) if np.isfinite(diag["SD"]) else np.nan,
             "Median": round(diag["Median"], 4) if np.isfinite(diag["Median"]) else np.nan,
+            "Min": round(diag["Min"], 4) if np.isfinite(diag["Min"]) else np.nan,
+            "Max": round(diag["Max"], 4) if np.isfinite(diag["Max"]) else np.nan,
             "Shapiro_p": f"{diag['Shapiro_p']:.2e}" if np.isfinite(diag["Shapiro_p"]) else "—",
             "AIC_Norm": round(diag["AIC_Normal"], 2) if np.isfinite(diag["AIC_Normal"]) else np.nan,
             "AIC_Log": round(diag["AIC_Lognormal"], 2) if np.isfinite(diag["AIC_Lognormal"]) else np.nan,
@@ -344,10 +347,19 @@ def build_substance_stats_header_html(
     if not rows:
         return ""
 
-    table_html = pd.DataFrame(rows).to_html(index=False, escape=False)
+    stats_df = pd.DataFrame(rows)
+    table_style = (
+        'style="border-collapse:collapse; width:100%; font-size:12px; margin:12px 0 20px 0;" border="1"'
+    )
+    table_html = stats_df.to_html(index=False, escape=False).replace(
+        '<table border="1" class="dataframe">', f"<table {table_style}>"
+    )
     return (
         '<section id="substance-stats-summary" style="margin-bottom:24px;">'
         f"<h2>Individual Substance Statistics ({report_title})</h2>"
+        "<p style='font-size:12px;color:#555;'>"
+        "Tab 4 の分布診断指標（concentration_sub 基準）と整合させた物質別サマリーです。"
+        "</p>"
         f"{table_html}"
         "</section>"
     )
@@ -1068,7 +1080,99 @@ with main_tab2:
             abs_path = os.path.abspath(path)
             webbrowser.open(f"file://{abs_path}")
 
+    # --- 7. 全計算結果のサマリー表作成 & CSV保存 ---
+    st.markdown(
+        '<hr style="border: none; height: 4px; background-color: #333; margin: 20px 0;">',
+        unsafe_allow_html=True,
+    )
+    st.subheader("5. 計算結果サマリー（表形式・CSV保存）")
 
+    # session_state に保存された全物質キーを収集
+    all_keys = sorted(
+        set(st.session_state["ols_results"].keys())
+        | set(st.session_state["mle_results"].keys())
+        | set(st.session_state["bayes_results"].keys())
+        | set(st.session_state["ti_results"].keys())
+    )
+
+    if not all_keys:
+        st.info("まだ保存されている解析結果がありません。上のボタンから解析を実行してください。")
+    else:
+        summary_rows = []
+        for key in all_keys:
+            ols = st.session_state["ols_results"].get(key) or {}
+            mle = st.session_state["mle_results"].get(key) or {}
+            bayes = st.session_state["bayes_results"].get(key) or {}
+            ti = st.session_state["ti_results"].get(key) or {}
+
+            # 物質名の取得
+            substance_name = (
+                bayes.get("substance")
+                or mle.get("substance")
+                or ols.get("substance")
+                or ti.get("substance")
+                or key
+            )
+
+            row = {
+                "key": key,
+                "substance": substance_name,
+            }
+
+            # OLS結果（長大なHTML・DataFrameは除外して展開）
+            for k, v in ols.items():
+                if k not in ("summary_html", "df", "substance", "safe_f_substance"):
+                    row[f"ols_{k}"] = v
+
+            # MLE結果
+            for k, v in mle.items():
+                if k not in ("df", "substance", "safe_f_substance"):
+                    row[f"mle_{k}"] = v
+
+            # Bayesian結果（samples などの巨大配列・configオブジェクトは除外）
+            for k, v in bayes.items():
+                if k in (
+                    "a_mean", "b_mean", "ci_a", "ci_b",
+                    "Rhat", "p_neg_slope", "p_pos_slope",
+                    "steps_completed", "stopped_early",
+                ):
+                    if isinstance(v, (list, tuple)) and len(v) == 2:
+                        row[f"bayes_{k}_low"] = v[0]
+                        row[f"bayes_{k}_high"] = v[1]
+                    else:
+                        row[f"bayes_{k}"] = v
+
+            # TI結果（スカラー値のみ抽出）
+            for k, v in ti.items():
+                if isinstance(v, (int, float, str, bool)) or v is None:
+                    if k not in ("substance", "safe_f_substance"):
+                        row[f"ti_{k}"] = v
+
+            summary_rows.append(row)
+
+        summary_df = pd.DataFrame(summary_rows)
+        st.dataframe(summary_df, use_container_width=True, hide_index=True)
+
+        # CSVデータ（Excel文字化け防止の utf-8-sig）
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        csv_filename = f"{file_name}_analysis_summary_{timestamp}.csv"
+        csv_bytes = summary_df.to_csv(index=False).encode("utf-8-sig")
+
+        col_csv1, col_csv2 = st.columns(2)
+        with col_csv1:
+            st.download_button(
+                label="📥 サマリー表をCSVダウンロード",
+                data=csv_bytes,
+                file_name=csv_filename,
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with col_csv2:
+            if st.button("💾 outputs/ にCSV保存", use_container_width=True):
+                os.makedirs("outputs", exist_ok=True)
+                out_csv_path = os.path.join("outputs", csv_filename)
+                summary_df.to_csv(out_csv_path, index=False, encoding="utf-8-sig")
+                st.success(f"CSVを保存しました: {out_csv_path}")
 
 # -----------------------------
 # 📈 Main Tab 3: Plots
@@ -1294,129 +1398,9 @@ def build_tab4_html_section(desc_show, norm_show, cmp_show, fig_ov_html, fig_sub
     ])
     return "\n".join(parts)
 
-def build_substance_stats_header_html(
-    df_all: pd.DataFrame,
-    substances_target: list,
-    default_transform: str = "log10",
-    report_title: str = "Batch Summary",
-) -> str:
-    """All/複数物質バッチ処理時に、対象物質ごとの統計値をHTML先頭用テーブルとして生成"""
-    rows = []
-    for sub in substances_target:
-        sub_df = df_all[df_all["substance"] == sub].copy()
-        if sub_df.empty:
-            continue
-
-        val_col = "concentration_sub" if "concentration_sub" in sub_df.columns else "concentration"
-        vals = pd.to_numeric(sub_df[val_col], errors="coerce").to_numpy(dtype=float)
-        vals = vals[np.isfinite(vals)]
-
-        nd_count = 0
-        if "concentration" in sub_df.columns and "detection_limit" in sub_df.columns:
-            c = pd.to_numeric(sub_df["concentration"], errors="coerce")
-            dl = pd.to_numeric(sub_df["detection_limit"], errors="coerce")
-            nd_count = int((dl.notna() & (c <= dl)).sum())
-
-        diag = compute_distribution_diagnostics(vals, str(sub))
-        t_method = st.session_state.get("transform_map", {}).get(sub, default_transform)
-
-        rows.append({
-            "Substance": str(sub),
-            "Transform": t_method,
-            "N": diag["N"],
-            "ND": nd_count,
-            "Mean": round(diag["Mean"], 4) if np.isfinite(diag["Mean"]) else np.nan,
-            "SD": round(diag["SD"], 4) if np.isfinite(diag["SD"]) else np.nan,
-            "Median": round(diag["Median"], 4) if np.isfinite(diag["Median"]) else np.nan,
-            "Min": round(diag["Min"], 4) if np.isfinite(diag["Min"]) else np.nan,
-            "Max": round(diag["Max"], 4) if np.isfinite(diag["Max"]) else np.nan,
-            "Shapiro_p": f"{diag['Shapiro_p']:.2e}" if np.isfinite(diag["Shapiro_p"]) else "—",
-            "AIC_Norm": round(diag["AIC_Normal"], 2) if np.isfinite(diag["AIC_Normal"]) else np.nan,
-            "AIC_Log": round(diag["AIC_Lognormal"], 2) if np.isfinite(diag["AIC_Lognormal"]) else np.nan,
-            "Better_Fit": diag["Better_Fit"],
-        })
-
-    if not rows:
-        return ""
-
-    stats_df = pd.DataFrame(rows)
-    table_style = (
-        'style="border-collapse:collapse; width:100%; font-size:12px; margin:12px 0 20px 0;" border="1"'
-    )
-    table_html = stats_df.to_html(index=False, escape=False).replace(
-        '<table border="1" class="dataframe">', f"<table {table_style}>"
-    )
-    return (
-        '<section id="substance-stats-summary" style="margin-bottom:24px;">'
-        f"<h2>Individual Substance Statistics ({report_title})</h2>"
-        "<p style='font-size:12px;color:#555;'>"
-        "Tab 4 の分布診断指標（concentration_sub 基準）と整合させた物質別サマリーです。"
-        "</p>"
-        f"{table_html}"
-        "</section>"
-    )
 
 
-def inject_tab4_and_stats_into_html_old(
-    html_path: str,
-    stats_header_html: str,
-    tab4_html: str | None = None,
-    expected_dataset_name: str | None = None,
-) -> None:
-    """HTML先頭に個別物質統計値を挿入し、整合性が取れたTab 4セクションを追記する"""
-    if not os.path.exists(html_path):
-        return
 
-    with open(html_path, "r", encoding="utf-8") as f:
-        html_text = f.read()
-
-    # 同一ファイルへの二重挿入防止
-    html_text = re.sub(
-        r"<!-- STATS_HEADER_START -->.*?<!-- STATS_HEADER_END -->\s*",
-        "",
-        html_text,
-        flags=re.DOTALL,
-    )
-    html_text = re.sub(
-        r"<!-- TAB4_SECTION_START -->.*?<!-- TAB4_SECTION_END -->\s*",
-        "",
-        html_text,
-        flags=re.DOTALL,
-    )
-
-    header_block = (
-        f"<!-- STATS_HEADER_START -->\n{stats_header_html}\n<!-- STATS_HEADER_END -->"
-        if stats_header_html
-        else ""
-    )
-
-    # データセット名が一致する場合のみ Tab 4 全体HTMLを差し込む（ズレ防止）
-    tab4_dataset = st.session_state.get("tab4_dataset_name")
-    can_use_tab4 = bool(tab4_html) and (
-        expected_dataset_name is None or tab4_dataset == expected_dataset_name
-    )
-    tab4_block = (
-        f"<!-- TAB4_SECTION_START -->\n{tab4_html}\n<!-- TAB4_SECTION_END -->"
-        if can_use_tab4
-        else ""
-    )
-
-    body_match = re.search(r"<body\b[^>]*>", html_text, flags=re.IGNORECASE)
-    if body_match:
-        insert_pos = body_match.end()
-        html_text = (
-            html_text[:insert_pos]
-            + (f"\n{header_block}\n" if header_block else "\n")
-            + html_text[insert_pos:]
-        )
-    if tab4_block:
-        if "</body>" in html_text:
-            html_text = html_text.replace("</body>", f"{tab4_block}\n</body>", 1)
-        else:
-            html_text += f"\n{tab4_block}"
-
-    with open(html_path, "w", encoding="utf-8") as f:
-        f.write(html_text)
 
 with main_tab4:
   def format_p_val(v):
