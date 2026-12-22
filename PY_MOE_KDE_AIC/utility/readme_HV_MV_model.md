@@ -63,6 +63,8 @@ C<sub>app</sub>(T) = P<sub>true</sub> + C<sub>prec</sub> · f(kT)
 - C<sub>prec</sub>: 大気中の前駆体濃度
 - C<sub>prec</sub> · f(kT): サンプリング中に生じる**正のアーティファクト（過剰評価分）**
 
+
+
 #### (B) 拡張モデル（保管期間 `t_store` と保管速度定数 `k_store` を考慮）
 
 ポンプ停止時点（時刻 T）に捕集材上に未反応で残っている割合 1 − f(kT) が、保管期間 t<sub>store</sub> の間に純粋な一次分解で追加変換されます。
@@ -77,12 +79,19 @@ C<sub>app</sub>(T, t<sub>store</sub>) = P<sub>true</sub> + C<sub>prec</sub> · [
 
 ### 4.1 `7days.py` の結果（サンプリング期間の影響）
 
+<img width="689" height="489" alt="image" src="https://github.com/user-attachments/assets/d8a55a51-74d4-49b4-8680-b62a2951edef" />
+
+<img width="672" height="540" alt="image" src="https://github.com/user-attachments/assets/1179348c-deb3-4e37-a0c5-14c03ade6170" />
+
+
 - **HV（1日）vs MV（7日）の比較**  
   流量 1/7 の MV サンプラーで 7 倍の時間（7日）採取すると、総吸引空気量（総捕集量）は HV 1日と同じになります。しかし、捕集材上に前駆体が留まる時間（滞在時間）が 7 倍長くなるため分解が進行し、**見かけの濃度比（7d/1d 比）が 1 より大きく**なります。
 - **上限値**  
   サンプリング期間 T が長くなるほど転換率 f(kT) は 1 に近づき、見かけ濃度は最大で P<sub>true</sub> + C<sub>prec</sub> に漸近します。
 
 ### 4.2 保管拡張版（`plot_storage_effect()`）の結果の見方
+
+<img width="1189" height="495" alt="image" src="https://github.com/user-attachments/assets/edd60343-31d3-4107-923a-4b444cb5faf8" />
 
 グラフでは、左パネルに **HV 1日サンプリング**、右パネルに **MV 7日サンプリング** の結果が並び、横軸が保管期間 t<sub>store</sub>（日）、縦軸が見かけ濃度 C<sub>app</sub> です。
 
