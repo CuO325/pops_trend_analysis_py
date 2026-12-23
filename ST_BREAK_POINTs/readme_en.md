@@ -209,4 +209,3 @@ SOFTWARE.
 
 ---
 
-もし **日本語版 README** や **図入りの README**、**GitHub Pages 用ドキュメント** も必要なら続けて作れます。
