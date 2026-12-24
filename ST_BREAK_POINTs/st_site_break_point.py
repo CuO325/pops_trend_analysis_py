@@ -620,7 +620,7 @@ def fit_hierarchical_breakpoint(
 
     #conv = compute_convergence_summary(mcmc)
     conv = compute_convergence_summary(mcmc, num_chains_expected=int(num_chains))
-
+    """
     st.session_state["bayes_fit_result"] = {
         "samples": samples,
         "data": data_panel,
@@ -629,6 +629,7 @@ def fit_hierarchical_breakpoint(
         "divergences": divergences,
         "convergence": conv,
     }
+    """
 
     samples = mcmc.get_samples()
     year_min = data["year_min"]
@@ -674,7 +675,13 @@ def fit_hierarchical_breakpoint(
         "site_summary_df": site_summary_df,
     }
 
-def compute_site_posterior_curves(fit_result: dict, grid_step: float = 0.5) -> pd.DataFrame:
+#def compute_site_posterior_curves(fit_result: dict, grid_step: float = 0.5) -> pd.DataFrame:
+def compute_site_posterior_curves(
+    fit_result: dict,
+    grid_step: float = 0.5,
+    use_soft_hinge: bool = False,
+    softness: float = 2.0,
+) -> pd.DataFrame:
     samples = fit_result["samples"]
     data = fit_result["data"]
     year_min = data["year_min"]
@@ -691,7 +698,15 @@ def compute_site_posterior_curves(fit_result: dict, grid_step: float = 0.5) -> p
     out = []
     for i, site in enumerate(data["sites"]):
         # (draws, 1) - (draws, 1) -> broadcast over (grid,)
-        hinge = np.maximum(0.0, x_grid[None, :] - tau[:, i : i + 1])
+        #hinge = np.maximum(0.0, x_grid[None, :] - tau[:, i : i + 1])
+        diff = x_grid[None, :] - tau[:, i:i+1]
+
+        if use_soft_hinge:
+            hinge = np.logaddexp(0.0, softness * diff) / softness
+        else:
+            hinge = np.maximum(0.0, diff)
+
+
         mu_draws = (
             alpha[:, i : i + 1]
             + beta1[:, i : i + 1] * x_grid[None, :]
