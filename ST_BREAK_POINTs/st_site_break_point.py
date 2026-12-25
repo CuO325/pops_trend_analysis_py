@@ -1,3 +1,5 @@
+#st_site_break_point.py  Hiroaki Shiraishi 
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -175,7 +177,44 @@ def _build_pareto_k_csv_df(cmp_res: dict, substance: str) -> pd.DataFrame:
             })
     return pd.DataFrame(rows)
 
+def hierarchical_linear_model(site_idx, x, y=None, n_sites: int = 1):
+    mu_alpha = numpyro.sample("mu_alpha", dist.Normal(jnp.mean(y) if y is not None else 0.0, 5.0))
+    sigma_alpha = numpyro.sample("sigma_alpha", dist.HalfNormal(2.0))
+    mu_beta1 = numpyro.sample("mu_beta1", dist.Normal(0.0, 1.0))
+    sigma_beta1 = numpyro.sample("sigma_beta1", dist.HalfNormal(0.5))
+    sigma_y = numpyro.sample("sigma_y", dist.HalfNormal(1.0))
 
+    with numpyro.plate("site", n_sites):
+        alpha_raw = numpyro.sample("alpha_raw", dist.Normal(0.0, 1.0))
+        beta1_raw = numpyro.sample("beta1_raw", dist.Normal(0.0, 1.0))
+
+    alpha = numpyro.deterministic("alpha", mu_alpha + sigma_alpha * alpha_raw)
+    beta1 = numpyro.deterministic("beta1", mu_beta1 + sigma_beta1 * beta1_raw)
+
+    mu = alpha[site_idx] + beta1[site_idx] * x
+    with numpyro.plate("obs", len(x)):
+        numpyro.sample("y", dist.Normal(mu, sigma_y), obs=y)
+        
+from numpyro.infer import log_likelihood
+
+def make_idata_with_ll(mcmc, model_fn, model_kwargs: dict):
+    # チェーン構造 (chains, draws, ...) を保持
+    post_samples = mcmc.get_samples(group_by_chain=True)
+    # 対数尤度を計算（観測値 y を含む model_kwargs を渡す）
+    flat_samples = mcmc.get_samples(group_by_chain=False)
+    ll = log_likelihood(model_fn, flat_samples, **model_kwargs)
+
+    n_chains = next(iter(post_samples.values())).shape[0]
+    n_draws = next(iter(post_samples.values())).shape[1]
+    ll_dict = {
+        k: np.asarray(v).reshape(n_chains, n_draws, -1)
+        for k, v in ll.items()
+    }
+    return az.from_dict(
+        posterior={k: np.asarray(v) for k, v in post_samples.items()},
+        log_likelihood=ll_dict,
+    )
+        
 def compute_convergence_summary(mcmc, num_chains_expected: int = 1, var_names=None) -> dict:
     """
     MCMC 結果から r_hat / ESS (bulk, tail) を確実に算出する。
@@ -891,6 +930,19 @@ if run_bayes:
         #conv = compute_convergence_summary(mcmc)
         conv = compute_convergence_summary(mcmc, num_chains_expected=int(num_chains))
 
+        # 1-Break モデルの InferenceData（log_likelihood付き）を作成
+        break_kwargs = dict(
+            site_idx=data_panel["site_idx"],
+            x=data_panel["x"],
+            y=data_panel["y"],
+            n_sites=data_panel["n_sites"],
+            x_min=x_min_p,
+            x_max=x_max_p,
+            margin=2.0,
+            use_soft_hinge=bool(use_soft_hinge),
+        )
+        idata_break = make_idata_with_ll(mcmc, hierarchical_breakpoint_model, break_kwargs)
+
         st.session_state["bayes_fit_result"] = {
             "samples": samples,
             "data": data_panel,
@@ -898,7 +950,24 @@ if run_bayes:
             "site_summary_df": pd.DataFrame(site_rows),
             "divergences": divergences,
             "convergence": conv,
+            "use_soft_hinge": bool(use_soft_hinge),
+            "softness": 2.0,
+            "idata_break": idata_break,  # ← 追加
         }
+
+
+        """
+
+        st.session_state["bayes_fit_result"] = {
+            "samples": samples,
+            "data": data_panel,
+            "global_summary": global_summary,
+            "site_summary_df": pd.DataFrame(site_rows),
+            "divergences": divergences,
+            "convergence": conv,
+            "use_soft_hinge": bool(use_soft_hinge),
+            "softness": 2.0,
+        }"""
         st.session_state["bayes_fit_key"] = current_key
 
 
@@ -906,8 +975,70 @@ if run_bayes:
 
 
 
+
 res = st.session_state.get("bayes_fit_result")
+is_stale = (res is not None) and (st.session_state.get("bayes_fit_key") != current_key)
+
+if is_stale:
+    st.warning("選択条件が変更されています。最新の条件で反映するには「階層ベイズを実行」を再押下してください。")
+
+
 if res is not None:
+    st.divider()
+    st.markdown("**モデル比較：1-Break（変化点あり） vs Linear（変化点なし）**")
+
+    if st.button("線形モデルと比較（LOO / WAIC）", key="run_linear_cmp_btn", disabled=is_stale):
+        with st.spinner("階層線形モデルをサンプリングし、LOO/WAIC を計算中..."):
+            data_panel = res["data"]
+            chain_method = "sequential" if int(num_chains) > 1 else "vectorized"
+
+            # 線形モデルの MCMC 実行
+            linear_kernel = NUTS(hierarchical_linear_model, target_accept_prob=0.9)
+            mcmc_linear = MCMC(
+                linear_kernel,
+                num_warmup=int(num_warmup),
+                num_samples=int(num_samples),
+                num_chains=int(num_chains),
+                chain_method=chain_method,
+                progress_bar=False,
+            )
+            linear_kwargs = dict(
+                site_idx=data_panel["site_idx"],
+                x=data_panel["x"],
+                y=data_panel["y"],
+                n_sites=data_panel["n_sites"],
+            )
+            mcmc_linear.run(jax.random.PRNGKey(42), **linear_kwargs)
+
+            # mcmc_linear.run(...) の直後
+            lin_samples = mcmc_linear.get_samples()
+            mu_b1 = np.asarray(lin_samples["mu_beta1"])
+            q025, q50, q975 = np.quantile(mu_b1, [0.025, 0.50, 0.975])
+            prob_dec = float(np.mean(mu_b1 < 0.0))
+
+            st.markdown("**線形モデルの全体傾き (`mu_beta1`)**")
+            l1, l2, l3 = st.columns(3)
+            l1.metric("全体傾き mean", f"{float(np.mean(mu_b1)):.4f}")
+            l2.metric("95% CI", f"{q025:.4f} – {q975:.4f}")
+            l3.metric("P(傾き < 0)", f"{prob_dec:.1%}")
+
+            # ここで idata_break と idata_linear が定義される
+            idata_break = res["idata_break"]
+            idata_linear = make_idata_with_ll(mcmc_linear, hierarchical_linear_model, linear_kwargs)
+
+            cmp_loo = az.compare(
+                {
+                    "1-Break (hierarchical)": idata_break,
+                    "Linear (hierarchical)": idata_linear,
+                },
+                ic="loo",
+            )
+            st.session_state["bayes_cmp_loo"] = cmp_loo
+
+    cmp_loo = st.session_state.get("bayes_cmp_loo")
+    if cmp_loo is not None:
+        st.dataframe(cmp_loo, use_container_width=True)
+
     if st.session_state.get("bayes_fit_key") != current_key:
         st.info("選択条件が変更されています。最新の条件で反映するには「階層ベイズを実行」を再押下してください。")
 
@@ -953,7 +1084,13 @@ if res is not None:
         st.info("R-hat / ESS 表が未生成です。`Chains >= 2` で「階層ベイズを実行」を押し直してください。")
 
     # 事後予測曲線（95% CI）
-    curves_df = compute_site_posterior_curves(res, grid_step=0.5)
+    #curves_df = compute_site_posterior_curves(res, grid_step=0.5)
+    curves_df = compute_site_posterior_curves(
+    res,
+    grid_step=0.5,
+    use_soft_hinge=bool(res.get("use_soft_hinge", use_soft_hinge)),
+    softness=float(res.get("softness", 2.0)),
+    )
     fig_b, ax_b = plt.subplots(figsize=(10.5, 5.0))
     for s, g_curve in curves_df.groupby("site"):
         obs_s = work_df[work_df["site"] == s].sort_values("year")
