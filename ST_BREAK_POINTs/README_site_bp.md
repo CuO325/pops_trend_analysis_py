@@ -3,6 +3,7 @@
 多地点の年次濃度データを対象に、**濃度推移の変化点（BreakPoint）**を探索・推定する Streamlit アプリケーションです。地点別の最小二乗法による探索に加え、NumPyro を用いた階層ベイズモデルと、全地点で変化点を共有するモデルの比較を行います。
 
 > **開発状況**：解析用プロトタイプです。推定結果の利用前に、入力データ、MCMC 診断、モデル適合性を確認してください。
+<img width="941" height="443" alt="image" src="https://github.com/user-attachments/assets/0f7247df-b975-4193-9c7d-2ba11767edaa" />
 
 ## 主な機能
 
