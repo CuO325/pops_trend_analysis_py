@@ -210,11 +210,18 @@ def make_idata_with_ll(mcmc, model_fn, model_kwargs: dict):
         k: np.asarray(v).reshape(n_chains, n_draws, -1)
         for k, v in ll.items()
     }
+
+    return az.from_dict(
+    posterior={k: np.asarray(v) for k, v in post_samples.items()},
+    log_likelihood=ll_dict,
+    observed_data={"y": np.asarray(model_kwargs["y"])},
+    )
+    """
     return az.from_dict(
         posterior={k: np.asarray(v) for k, v in post_samples.items()},
         log_likelihood=ll_dict,
     )
-        
+    """  
 def compute_convergence_summary(mcmc, num_chains_expected: int = 1, var_names=None) -> dict:
     """
     MCMC 結果から r_hat / ESS (bulk, tail) を確実に算出する。
@@ -670,6 +677,10 @@ def fit_hierarchical_breakpoint(
     }
     """
 
+
+
+    ########################################
+    
     samples = mcmc.get_samples()
     year_min = data["year_min"]
 
@@ -955,25 +966,7 @@ if run_bayes:
             "idata_break": idata_break,  # ← 追加
         }
 
-
-        """
-
-        st.session_state["bayes_fit_result"] = {
-            "samples": samples,
-            "data": data_panel,
-            "global_summary": global_summary,
-            "site_summary_df": pd.DataFrame(site_rows),
-            "divergences": divergences,
-            "convergence": conv,
-            "use_soft_hinge": bool(use_soft_hinge),
-            "softness": 2.0,
-        }"""
         st.session_state["bayes_fit_key"] = current_key
-
-
-
-
-
 
 
 res = st.session_state.get("bayes_fit_result")
@@ -1269,11 +1262,16 @@ def _run_mcmc_and_idata(
         use_soft_hinge=use_soft_hinge,
     )
 
+    # 従来の処理との互換性のため、結合済みサンプルも保持
     samples = mcmc.get_samples()
-    # 観測ごとの log_likelihood を計算（ArviZ LOO/WAIC 用）
-    predictive = Predictive(model_fn, posterior_samples=samples, return_sites=["y"])
-    pred_key = jax.random.PRNGKey(seed + 1000)
-    # NumPyroの log_likelihood ヘルパーを使う場合は numpyro.infer.log_likelihood
+
+    # ArviZ 用にはチェーン構造を保持
+    chain_samples = mcmc.get_samples(group_by_chain=True)
+
+    n_chains = int(num_chains)
+    n_draws = int(num_samples)
+
+    # 観測ごとの log_likelihood
     from numpyro.infer import log_likelihood as np_log_likelihood
 
     ll = np_log_likelihood(
@@ -1288,20 +1286,37 @@ def _run_mcmc_and_idata(
         margin=margin_years,
         use_soft_hinge=use_soft_hinge,
     )
-    # (draws,) -> (chain=1, draw=draws, obs=n_obs) に整形して ArviZ へ渡す
-    log_lik_arr = np.asarray(ll["y"])[None, :, :]
+
+    # (chains, draws, observations)
+    log_lik_arr = np.asarray(ll["y"]).reshape(
+        n_chains, n_draws, -1
+    )
+
+    # (chains, draws, ...)
     posterior_dict = {
-        k: np.asarray(v)[None, ...]
-        for k, v in samples.items()
-        if k not in ("alpha_raw", "beta1_raw", "delta_raw", "tau_raw")
+        k: np.asarray(v)
+        for k, v in chain_samples.items()
+        if k not in (
+            "alpha_raw",
+            "beta1_raw",
+            "delta_raw",
+            "tau_raw",
+        )
     }
-    observed_dict = {"y": np.asarray(data["y"])}
+
+    observed_dict = {
+        "y": np.asarray(data["y"])
+    }
 
     idata = az.from_dict(
         posterior=posterior_dict,
         log_likelihood={"y": log_lik_arr},
         observed_data=observed_dict,
     )
+    ################################
+
+
+
     divergences = int(np.sum(mcmc.get_extra_fields().get("diverging", np.zeros(1))))
     return mcmc, samples, idata, divergences
 
@@ -1415,15 +1430,18 @@ def compare_shared_vs_hierarchical_tau(
         "shared_tau": _extract_pareto_k_summary(idata_shared, scale="deviance"),
         "hierarchical_tau_i": _extract_pareto_k_summary(idata_hier, scale="deviance"),
     }
-
+    # 追加: 2モデルの R-hat / ESS 収束診断を計算
+    conv_diag = {
+        "shared_tau": compute_convergence_summary(mcmc_shared, num_chains_expected=int(num_chains)),
+        "hierarchical_tau_i": compute_convergence_summary(mcmc_hier, num_chains_expected=int(num_chains)),
+    }
     return {
         "best_model_by_loo": best_model,
         "comp_loo": loo_summary,
         "comp_waic": waic_summary,
         "pareto_k": pareto_k_diag,
         "divergences": {"shared_tau": div_shared, "hierarchical_tau_i": div_hier},
-        # ...既存のキーはそのまま...
-
+        "convergence": conv_diag,
         "best_model_by_loo": best_model,
         "comp_loo": loo_summary,
         "comp_waic": waic_summary,
@@ -1454,6 +1472,33 @@ if st.button("共通τ vs 階層τ_i を比較", key="compare_tau_btn"):
             num_chains=int(num_chains),
             use_soft_hinge=bool(use_soft_hinge),
         )
+
+        # 2モデルの R-hat / ESS 表示
+        conv_models = cmp_res.get("convergence", {})
+        if conv_models:
+            st.markdown("**2モデルの MCMC 収束診断（R-hat / ESS）**")
+            c_cols = st.columns(len(conv_models))
+            for col, (model_name, c_info) in zip(c_cols, conv_models.items()):
+                with col:
+                    st.caption(f"**{model_name}**")
+                    c_reason = c_info.get("reason", "")
+                    if c_reason:
+                        st.info(c_reason)
+                    else:
+                        max_r = c_info.get("max_rhat", np.nan)
+                        min_e = c_info.get("min_ess_bulk", np.nan)
+                        n_bad = c_info.get("n_rhat_gt_105", 0)
+                        st.metric(
+                            label="Max R-hat",
+                            value=f"{max_r:.4f}" if np.isfinite(max_r) else "N/A",
+                            delta=f"R-hat > 1.05: {n_bad} 件",
+                            delta_color="inverse" if n_bad > 0 else "off",
+                        )
+                        st.caption(f"Min ESS (bulk): {min_e:.0f}" if np.isfinite(min_e) else "Min ESS (bulk): N/A")
+                        c_df = c_info.get("df", pd.DataFrame())
+                        if not c_df.empty:
+                            with st.expander(f"{model_name} 詳細表"):
+                                st.dataframe(c_df, use_container_width=True, hide_index=True)
 
     st.success(f"LOO 基準で妥当なモデル: **{cmp_res['best_model_by_loo']}**")
     st.caption(f"Divergences — shared_tau: {cmp_res['divergences']['shared_tau']}, hierarchical_tau_i: {cmp_res['divergences']['hierarchical_tau_i']}")
