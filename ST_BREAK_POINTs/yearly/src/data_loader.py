@@ -58,6 +58,74 @@ def read_csv_auto(uploaded_file) -> pd.DataFrame:
 
     raise ValueError("CSVの文字コードを判定できません。")
 
+def clean_value_user(val):
+    if isinstance(val, str):
+        val = val.replace("tr(", "").replace(")", "").replace("---", "").replace("nd", "0")
+        try:
+            return np.nan if val == "" else float(val)
+        except (ValueError, TypeError):
+            return np.nan
+    return val
+
+def load_data_shared(uploaded_file, default_site: str = "SingleSite") -> pd.DataFrame:
+    df_all = None
+    for enc in ("utf-8-sig", "utf-8", "cp932"):
+        try:
+            uploaded_file.seek(0)
+            df_all = pd.read_csv(uploaded_file, encoding=enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if df_all is None:
+        raise ValueError("CSVの文字コードを判定できませんでした（UTF-8 / cp932）。")
+
+    df_all.columns = [str(c).strip() for c in df_all.columns]
+    lower_map = {c.lower(): c for c in df_all.columns}
+
+    for req in ("substance", "concentration"):
+        if req not in lower_map:
+            raise ValueError(f"必須列 '{req}' が見つかりません。現在の列: {list(df_all.columns)}")
+
+    rename_map = {
+        lower_map["substance"]: "substance",
+        lower_map["concentration"]: "concentration",
+    }
+    if "year" in lower_map:
+        rename_map[lower_map["year"]] = "year"
+    if "detection_limit" in lower_map:
+        rename_map[lower_map["detection_limit"]] = "detection_limit"
+
+    # 多地点対応：site / location / station などの列名を吸収（無ければ単一地点扱い）
+    for site_alias in ("site", "station", "location", "地点"):
+        if site_alias in lower_map:
+            rename_map[lower_map[site_alias]] = "site"
+            break
+
+    df_all = df_all.rename(columns=rename_map)
+    if "site" not in df_all.columns:
+        df_all["site"] = default_site
+
+    df_all["site"] = df_all["site"].astype(str).str.strip()
+    df_all["safe_site"] = df_all["site"].apply(clean_name)
+    df_all["safe_substance"] = df_all["substance"].astype(str).apply(clean_name)
+
+    df_all["concentration"] = df_all["concentration"].apply(clean_value_user)
+    if "detection_limit" in df_all.columns:
+        df_all["detection_limit"] = df_all["detection_limit"].apply(clean_value_user)
+    else:
+        df_all["detection_limit"] = np.nan
+
+    has_dl = df_all["detection_limit"].notna()
+    is_nondetect = has_dl & (df_all["concentration"] <= df_all["detection_limit"])
+    df_all["concentration_sub"] = df_all["concentration"].copy()
+    df_all.loc[is_nondetect, "concentration_sub"] = (
+        df_all.loc[is_nondetect, "detection_limit"] / 2.0
+    )
+
+    df_all = df_all.replace([np.inf, -np.inf], np.nan).dropna(
+        subset=["concentration_sub", "concentration"]
+    )
+    return df_all
 
 def load_data(uploaded_file, default_site="SingleSite") -> pd.DataFrame:
     df = read_csv_auto(uploaded_file)

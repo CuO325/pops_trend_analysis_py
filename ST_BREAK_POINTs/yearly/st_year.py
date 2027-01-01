@@ -209,6 +209,31 @@ st.pyplot(fig)
 st.dataframe(ols_summary, use_container_width=True, hide_index=True)
 
 # -----------------------------
+# OLS解析結果のCSV出力
+# -----------------------------
+st.subheader("OLS解析結果のダウンロード")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    st.download_button(
+        label="OLS推定結果CSV",
+        data=ols_summary.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"ols_summary_{substance}_{transform}.csv",
+        mime="text/csv",
+        key="download_ols_summary",
+    )
+
+with col2:
+    st.download_button(
+        label="OLS推定曲線CSV",
+        data=ols_curve.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"ols_curve_{substance}_{transform}.csv",
+        mime="text/csv",
+        key="download_ols_curve",
+    )
+
+# -----------------------------
 # 階層ベイズ分析
 # -----------------------------
 st.header("2. 階層ベイズ1変化点モデル")
@@ -241,13 +266,32 @@ if st.button("階層ベイズを実行", type="primary"):
 
     with st.spinner("MCMCを実行しています。"):
         try:
+
             result = fit_hierarchical(
                 work_df,
                 warmup=int(warmup),
                 samples=int(samples),
                 chains=int(chains),
             )
+
+            # MCMC実行時の解析条件
+            analysis_config = {
+                "substance": substance,
+                "transform": transform,
+                "agg_method": agg_method,
+                "min_years": int(min_years),
+                "warmup": int(warmup),
+                "samples": int(samples),
+                "chains": int(chains),
+                "n_sites": len(selected_sites),
+                "selected_sites": ",".join(map(str, selected_sites)),
+                "n_observations": len(work_df),
+                "year_min": int(work_df["year"].min()),
+                "year_max": int(work_df["year"].max()),
+            }
+
             st.session_state["bayes_result"] = result
+            st.session_state["bayes_config"] = analysis_config
 
         except Exception as error:
             st.error(f"ベイズ推定エラー: {error}")
@@ -311,7 +355,7 @@ if result is not None:
 
     curves = posterior_curves(result)
 
-    fig, ax = plt.subplots(figsize=(10, 5))
+    fig, ax = plt.subplots(figsize=(10, 7))
 
     for site in selected_sites:
         observed = work_df[work_df["site"] == site]
@@ -419,11 +463,111 @@ if result is not None:
     st.pyplot(fig)
     plt.close(fig)
 
+
+
+        # -----------------------------
+    # CSVダウンロード
+    # -----------------------------
+    st.subheader("結果のダウンロード")
+
+    # 解析実行時の条件
+    analysis_config = st.session_state.get("bayes_config") or {}
+
+    # -----------------------------
+    # 出力データの準備
+    # -----------------------------
+
+    # 全体パラメータ + 解析条件
+    global_df = pd.DataFrame([{
+        **analysis_config,
+        **summary,
+    }])
+
+    # MCMC診断概要 + 解析条件
+    diagnostics_df = pd.DataFrame([{
+        **analysis_config,
+        "max_rhat": conv.get("max_rhat"),
+        "min_ess_bulk": conv.get("min_ess_bulk"),
+        "divergences": result["divergences"],
+        "convergence_reason": conv.get("reason"),
+    }])
+
+    # 解析条件
+    config_df = pd.DataFrame([analysis_config])
+
+    # MCMC収束診断
+    convergence_df = (
+        pd.DataFrame(conv["df"]).copy()
+        if conv["df"] is not None
+        else None
+    )
+
+    # -----------------------------
+    # 出力ファイル一覧
+    # -----------------------------
+    export_data = {
+        "事後予測曲線": (
+            curves,
+            "bayes_curves",
+        ),
+        "地点別変化点": (
+            forest,
+            "bayes_forest",
+        ),
+        "全体パラメータ": (
+            global_df,
+            "bayes_global",
+        ),
+        "MCMC診断概要": (
+            diagnostics_df,
+            "bayes_diagnostics",
+        ),
+        "MCMC解析条件": (
+            config_df,
+            "bayes_config",
+        ),
+    }
+
+    if convergence_df is not None:
+        export_data["MCMC収束診断"] = (
+            convergence_df,
+            "bayes_convergence",
+        )
+
+    # -----------------------------
+    # ダウンロードボタン
+    # -----------------------------
+    cols = st.columns(2)
+
+    export_substance = analysis_config.get("substance", substance)
+    export_transform = analysis_config.get("transform", transform)
+
+    for i, (label, (dataframe, filename)) in enumerate(
+        export_data.items()
+    ):
+        with cols[i % 2]:
+            st.download_button(
+                label=f"{label} CSV",
+                data=dataframe.to_csv(
+                    index=False
+                ).encode("utf-8-sig"),
+                file_name=(
+                    f"{filename}_{export_substance}_{export_transform}.csv"
+                ),
+                mime="text/csv",
+                key=f"download_{filename}",
+            )
+
+    if convergence_df is None:
+        st.info("MCMC収束診断の詳細データはありません。")
+
+    """
     # -----------------------------
     # CSVダウンロード
     # -----------------------------
     st.subheader("結果のダウンロード")
 
+    # 既存の出力
     curves_csv = curves.to_csv(
         index=False
     ).encode("utf-8-sig")
@@ -432,15 +576,69 @@ if result is not None:
         index=False
     ).encode("utf-8-sig")
 
+    # -----------------------------
+    # 解析条件の取得
+    # -----------------------------
+    analysis_config = st.session_state.get("bayes_config")
+
+    if analysis_config is None:
+        analysis_config = {}
+
+    # -----------------------------
+    # 全体パラメータ + 解析条件
+    # -----------------------------
+    global_df = pd.DataFrame([{
+        **analysis_config,
+        **summary,
+    }])
+
+    global_csv = global_df.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+
+    # MCMC収束診断
+    if conv["df"] is not None:
+        convergence_df = pd.DataFrame(conv["df"]).copy()
+
+        convergence_csv = convergence_df.to_csv(
+            index=False
+        ).encode("utf-8-sig")
+
+    # MCMC診断概要 + 解析条件
+    diagnostics_df = pd.DataFrame([{
+        **analysis_config,
+        "max_rhat": conv.get("max_rhat"),
+        "min_ess_bulk": conv.get("min_ess_bulk"),
+        "divergences": result["divergences"],
+        "convergence_reason": conv.get("reason"),
+    }])
+
+    diagnostics_csv = diagnostics_df.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+    # -----------------------------
+    # 解析条件CSV
+    # -----------------------------
+    config_df = pd.DataFrame([analysis_config])
+
+    config_csv = config_df.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+
+    # -----------------------------
+    # ダウンロードボタン
+    # -----------------------------
+
     col1, col2 = st.columns(2)
 
     with col1:
         st.download_button(
             "事後予測曲線CSV",
             data=curves_csv,
-            file_name=(
-                f"bayes_curves_{substance}_{transform}.csv"
-            ),
+            file_name=f"bayes_curves_{substance}_{transform}.csv",
             mime="text/csv",
         )
 
@@ -448,13 +646,46 @@ if result is not None:
         st.download_button(
             "地点別変化点CSV",
             data=forest_csv,
-            file_name=(
-                f"bayes_forest_{substance}_{transform}.csv"
-            ),
+            file_name=f"bayes_forest_{substance}_{transform}.csv",
             mime="text/csv",
         )
 
+    col3, col4 = st.columns(2)
 
+    with col3:
+        st.download_button(
+            "全体パラメータCSV",
+            data=global_csv,
+            file_name=f"bayes_global_{substance}_{transform}.csv",
+            mime="text/csv",
+        )
+
+    with col4:
+        if conv["df"] is not None:
+            st.download_button(
+                "MCMC収束診断CSV",
+                data=convergence_csv,
+                file_name=f"bayes_convergence_{substance}_{transform}.csv",
+                mime="text/csv",
+            )
+        else:
+            st.info("MCMC収束診断の詳細データはありません。")
+
+    st.download_button(
+        "MCMC診断概要CSV",
+        data=diagnostics_csv,
+        file_name=f"bayes_diagnostics_{substance}_{transform}.csv",
+        mime="text/csv",
+    )
+
+    st.download_button(
+    "MCMC解析条件CSV",
+    data=config_csv,
+    file_name=f"bayes_config_{substance}_{transform}.csv",
+    mime="text/csv",
+    )
+
+"""
 st.divider()
 st.header("3. 共通τと階層τ_iのモデル比較")
 

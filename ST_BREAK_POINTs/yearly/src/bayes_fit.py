@@ -73,8 +73,79 @@ def convergence_summary(mcmc) -> dict:
         "reason": "",
     }
 
-
 def summarize_fit(mcmc, data: dict) -> dict:
+    samples = mcmc.get_samples()
+    year_min = data["year_min"]
+
+    tau = np.asarray(samples["tau"])
+    beta1 = np.asarray(samples["beta1"])
+    delta_beta = np.asarray(samples["delta_beta"])
+    beta2 = np.asarray(samples["beta2"])
+
+    mu_tau = year_min + np.asarray(samples["mu_tau"])
+    mu_beta1 = np.asarray(samples["mu_beta1"])
+    mu_delta = np.asarray(samples["mu_delta"])
+    mu_beta2 = mu_beta1 + mu_delta  # 全体平均の「変化点後の傾き」
+
+    global_summary = {
+        "mu_tau_year_mean": float(mu_tau.mean()),
+        "mu_tau_year_q025": float(np.quantile(mu_tau, 0.025)),
+        "mu_tau_year_q975": float(np.quantile(mu_tau, 0.975)),
+        "sigma_tau_years": float(np.asarray(samples["sigma_tau"]).mean()),
+        "sigma_y": float(np.asarray(samples["sigma_y"]).mean()),
+        # 全体傾き（変化点前・変化点差・変化点後）の95%信用区間と >0 確率
+        "mu_slope1_mean": float(mu_beta1.mean()),
+        "mu_slope1_q025": float(np.quantile(mu_beta1, 0.025)),
+        "mu_slope1_q975": float(np.quantile(mu_beta1, 0.975)),
+        "mu_delta_slope_mean": float(mu_delta.mean()),
+        "mu_delta_slope_q025": float(np.quantile(mu_delta, 0.025)),
+        "mu_delta_slope_q975": float(np.quantile(mu_delta, 0.975)),
+        "mu_slope2_mean": float(mu_beta2.mean()),
+        "mu_slope2_q025": float(np.quantile(mu_beta2, 0.025)),
+        "mu_slope2_q975": float(np.quantile(mu_beta2, 0.975)),
+        "prob_mu_slope2_gt0": float(np.mean(mu_beta2 > 0)),
+    }
+
+    rows = []
+    for i, site in enumerate(data["sites"]):
+        site_tau = year_min + tau[:, i]
+        s1 = beta1[:, i]
+        d_s = delta_beta[:, i]
+        s2 = beta2[:, i]
+
+        rows.append({
+            "site": site,
+            "tau_year_mean": float(site_tau.mean()),
+            "tau_year_q025": float(np.quantile(site_tau, 0.025)),
+            "tau_year_median": float(np.quantile(site_tau, 0.5)),
+            "tau_year_q975": float(np.quantile(site_tau, 0.975)),
+            "slope1_mean": float(s1.mean()),
+            "slope1_q025": float(np.quantile(s1, 0.025)),
+            "slope1_q975": float(np.quantile(s1, 0.975)),
+            "delta_slope_mean": float(d_s.mean()),
+            "delta_slope_q025": float(np.quantile(d_s, 0.025)),
+            "delta_slope_q975": float(np.quantile(d_s, 0.975)),
+            "slope2_mean": float(s2.mean()),
+            "slope2_q025": float(np.quantile(s2, 0.025)),
+            "slope2_q975": float(np.quantile(s2, 0.975)),
+            "prob_slope2_gt0": float(np.mean(s2 > 0)),
+            "prob_slope_decreased": float(np.mean(s2 < s1)),
+        })
+
+    # ← ここに return が必要です（summarize_fit_old の外・summarize_fit と同じインデント）
+    return {
+        "mcmc": mcmc,
+        "samples": samples,
+        "data": data,
+        "global_summary": global_summary,
+        "site_summary_df": pd.DataFrame(rows),
+        "divergences": int(
+            np.sum(mcmc.get_extra_fields().get("diverging", np.zeros(1)))
+        ),
+        "convergence": convergence_summary(mcmc),
+    }
+
+def summarize_fit_old(mcmc, data: dict) -> dict:
     samples = mcmc.get_samples()
     year_min = data["year_min"]
 
