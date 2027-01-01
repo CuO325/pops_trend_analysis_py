@@ -141,23 +141,13 @@ python HV_MV.py
 
 | 列名 | 説明 |
 | --- | --- |
-| `substance` | 物質名
+| `substance` | 物質名 |
+| `year` | 観測年（整数）|
+| `site_id` | サンプリング地点 ID |
+| `concentration` | 測定濃度 |
+| `detection_limit` | 検出下限値 |
 
- |
-| `year` | 観測年（整数）
-
- |
-| `site_id` | サンプリング地点 ID
-
- |
-| `concentration` | 測定濃度
-
- |
-| `detection_limit` | 検出下限値
-
- |
-
-* **ND（不検出）データの扱い**: `detection_limit / sqrt(2)` を代替値として用い、常用対数変換（`log10`）を行います。
+* **ND（不検出）データの扱い**: `detection_limit / 2` を代替値として用い、常用対数変換（`log10`）を行います。
 
 
 
