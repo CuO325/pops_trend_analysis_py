@@ -31,7 +31,13 @@ pip install numpy pandas streamlit matplotlib jax numpyro arviz
 本ファイルと同じディレクトリで次を実行します。
 
 ```bash
-streamlit run st_site_break_point.py
+streamlit run st_site_break_point2.py
+```
+
+レファクトリング版は次の方法で実行できますが、テスト中です。
+
+```bash
+streamlit run st_year2.py
 ```
 
 起動後、サイドバーから解析用 CSV をアップロードしてください。
