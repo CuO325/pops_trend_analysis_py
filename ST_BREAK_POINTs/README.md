@@ -1,7 +1,7 @@
 # ST_BREAK_POINTs
 
 `pops_trend_analysis_py` リポジトリ内の `ST_BREAK_POINTs` ディレクトリです。  
-月次（`monthly`）および年次（`yearly`）のデータに基づいたブレークポイント（変化点）分析および Streamlit アプリケーションを格納しています。
+月次（`monthly`）および年次（`yearly`）のデータに基づいたブレークポイント（1変化点）分析および Streamlit アプリケーションを格納しています。
 
 ## ディレクトリ構成
 
@@ -16,14 +16,17 @@ ST_BREAK_POINTs/
 ### 1. `monthly/`
 - **概要**: 月次単位でのトレンド・ブレークポイント分析用モジュール／アプリケーションを格納しています。
 - **備考**: `ST_break_point` のフォルダー整理により、`yearly/` と分離して管理されています。
-- **実行ファイル**: （st_base_break_point_v1k.py）
-streamlit run st_base_break_point_v1k.py
-
+- **実行ファイル**: （st_bayes_break_point_v1k.py）
+```bash
+streamlit run st_bayes_break_point_v1k.py
+```
 ### 2. `yearly/`
 - **概要**: 年次単位でのトレンド・ブレークポイント分析用モジュール／アプリケーションを格納しています。
 - **備考**: Streamlit 実行コマンドの更新およびテスト中のリファクタリング版（st_year2.py）が追加されています。
 - **実行ファイル**: （st_site_break_point2.py）
-
+```bash
+streamlit run st_base_break_point2.py
+```
 ## 実行方法（Streamlit）
 
 各フォルダー内の Streamlit アプリを実行する場合は、以下のようにコマンドを実行します。
