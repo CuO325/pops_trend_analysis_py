@@ -18,25 +18,14 @@ PY_MOE_KDE_AIC/
 
 ---
 
+
 ## 📂 各サブフォルダーの概要
 
 | フォルダー | 主なスクリプト | 目的・アプローチ | 特徴 |
 | --- | --- | --- | --- |
-| **[kde_mle](https://github.com/CuO325/pops_trend_analysis_py/tree/main/PY_MOE_KDE_AIC/kde_mle)** | `kde_mle_iterative_v1_1e.py` | 環境省（2025）補足説明に準拠した経年変化解析
-
- | 軽量・高速。KDE-MLE（simple / iterative / 年度別残差合成）、ブートストラップ検定、二項ロジスティック回帰、AICc 算出に対応
-
- |
-| **[PY_pops_moe_analysis_plus](https://github.com/CuO325/pops_trend_analysis_py/tree/main/PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus)** | `pops_fft_kde_analysis_v1.2a.py` | FFT-KDE をベースにしたベイズ推定・モデル比較
-
- | `emcee` による MCMC 推定、熱力学積分（TI）によるベイズ因子（$BF_{10}$）算出、HTML レポート・JSON・プロットの自動出力
-
- |
-| **[utility](https://github.com/CuO325/pops_trend_analysis_py/tree/main/PY_MOE_KDE_AIC/utility)** | `HV_MV_stat.py` | `HV` / `MV` の 2群濃度データ比較と分布評価
-
- | 基本統計量、正規性・等分散性検定、2群間差検定（Welch / Mann-Whitney / Brunner-Munzel）、効果量、AIC 分布比較、ECDF/QQ プロット出力
-
- |
+| **[kde_mle](https://github.com/CuO325/pops_trend_analysis_py/tree/main/PY_MOE_KDE_AIC/kde_mle)** | `kde_mle_iterative_v1_1e.py` | 環境省（2025）補足説明に準拠した経年変化解析 | 軽量・高速。KDE-MLE（simple / iterative / 年度別残差合成）、ブートストラップ検定、二項ロジスティック回帰、AICc 算出に対応 |
+| **[PY_pops_moe_analysis_plus](https://github.com/CuO325/pops_trend_analysis_py/tree/main/PY_MOE_KDE_AIC/PY_pops_moe_analysis_plus)** | `pops_fft_kde_analysis_v1.2a.py` | FFT-KDE をベースにしたベイズ推定・モデル比較 | `emcee` による MCMC 推定、熱力学積分（TI）によるベイズ因子（$BF_{10}$）算出、HTML レポート・JSON・プロットの自動出力 |
+| **[utility](https://github.com/CuO325/pops_trend_analysis_py/tree/main/PY_MOE_KDE_AIC/utility)** | `HV_MV_stat.py` | `HV` / `MV` の 2群濃度データ比較と分布評価 | 基本統計量、正規性・等分散性検定、2群間差検定（Welch / Mann-Whitney / Brunner-Munzel）、効果量、AIC 分布比較、ECDF/QQ プロット出力 |
 
 ---
 
