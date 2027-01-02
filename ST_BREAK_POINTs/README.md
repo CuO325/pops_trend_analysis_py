@@ -43,6 +43,27 @@ streamlit run <app_file.py>
 
 > **Note**: `<app_file.py>` は各フォルダー内の実際のエントリーポイントファイル名に置き換えてください。
 
+
+
 ## 更新履歴（ディレクトリ概要）
 - `ST_break_point` のフォルダー整理（`monthly` / `yearly` への分割）
 - `yearly`: Streamlit 実行コマンドの修正とリファクタリングノートの追加
+
+```text
+    ST_BREAK_POINTs/
+    ├── monthly/   # 月次データ向けの分析・アプリ
+    └── yearly/    # 年次データ向けの分析・アプリ（Streamlit 実行コマンド修正・リファクタリングノートあり）
+        ├── st_year2.py     #レファクタリング中
+        └── src/
+            ├── __init__.py
+            ├── config.py
+            ├── data_loader.py
+            ├── aggregation.py
+            ├── bayes_fit.py
+            ├── bayes_models.py
+            ├── model_compare.py
+            ├── panel.py
+            ├── exports.py      #under construction
+            └── run_meta.py     #under construction
+
+```
