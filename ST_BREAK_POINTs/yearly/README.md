@@ -154,6 +154,13 @@ CSV は UTF-8 BOM 付きで出力されます。ファイル名の `*` は対象
 - 年次集計によって年内変動は縮約されます。また、異なる地点で測定期間・欠測状況が異なる場合、推定の比較可能性を検討してください。
 - **Soft Hinge 使用時の注意**：現行の事後曲線生成関数は通常の `max(0, t-τ)` を使用しており、Soft Hinge を有効にした推定モデルと曲線表示が完全には一致しません。
 
+## substanceと siteの入れ替え
+
+地点別の解析への応用
+
+<img width="680" height="400" alt="image" src="https://github.com/user-attachments/assets/a10f7fef-f183-48f2-8c8a-136f0f3e596f" />
+
+
 ## 実装上の確認事項
 
 現行ソースには、通常の Streamlit 画面から直接呼ばれていない `fit_hierarchical_breakpoint()` 内で、`samples`、`data_panel`、`global_summary`、`site_rows`、`divergences` を定義する前に `st.session_state` に格納する箇所があります。このヘルパー関数を再利用する場合は修正が必要です。
